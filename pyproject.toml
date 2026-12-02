@@ -1,0 +1,41 @@
+[project]
+name = "orchestration-lab"
+version = "1.0.0"
+description = "Lab des 5 patterns d'orchestration multi-agents avec Microsoft Agent Framework et Microsoft Foundry"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Versions épinglées : Agent Framework évolue vite, on garde un lab qui fonctionne.
+dependencies = [
+    "agent-framework-core==1.26.0",
+    "agent-framework-orchestrations==1.4.2",
+    "agent-framework-openai==1.18.2",
+    "agent-framework-foundry==1.16.2",
+    "agent-framework-ollama==1.0.0b261112",
+    "azure-identity>=1.27,<2",
+    "python-dotenv>=1.0",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+traces = ["azure-monitor-opentelemetry>=1.8.10,<2"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+orchestration_lab = ["scenario/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
