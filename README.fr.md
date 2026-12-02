@@ -10,7 +10,7 @@ séquentiel, concurrent, group chat, handoff et Magentic.
 - ✅ **Démarrage en 30 secondes, sans clé ni coût** grâce au mode `demo`.
 - ✅ **Bilingue** : tout ce que le lab affiche (agents, données, console, page web) existe en français et en anglais.
 - ✅ **Une page web pédagogique** qui montre en direct qui décide quel agent parle.
-- ✅ **2 fournisseurs** : une démo hors ligne (gratuite) et Microsoft Foundry (vrais modèles, paiement au token).
+- ✅ **3 fournisseurs** : une démo hors ligne (gratuite), Ollama (un vrai modèle sur votre machine, gratuit) et Microsoft Foundry (dans Azure, paiement au token).
 - ✅ **Vrais outils** : les agents lisent des données RH locales (fiches, soldes, politiques), rien n'est inventé.
 - ✅ **Testé en CI** chaque semaine, pour détecter tôt une casse liée à une nouvelle version du framework.
 
@@ -49,7 +49,7 @@ python -m orchestration_lab --web      # la même chose dans une page web pédag
 En mode `demo`, les réponses des agents sont **écrites d'avance**, mais tout le reste est
 réel : l'orchestration, les appels d'outils, les transferts entre agents, le registre de
 progression de Magentic. C'est idéal pour comprendre la mécanique, répéter une démo ou
-faire tourner la CI. Pour voir de vrais modèles raisonner, passez à Microsoft Foundry (voir plus bas).
+faire tourner la CI. Pour voir de vrais modèles raisonner, passez à Ollama ou à Microsoft Foundry (voir plus bas).
 
 ## Tout vérifier de bout en bout
 
@@ -71,11 +71,11 @@ python -m orchestration_lab --check --provider all
 
 ✅ signifie que l'orchestration s'est déroulée comme prévu, ⚠️ qu'elle a marché mais qu'un
 vrai modèle a pris un autre chemin (un outil sauté, par exemple), ❌ que quelque chose est
-cassé. Les fournisseurs non configurés (pas encore de `azd up` pour Foundry) sont
+cassé. Les fournisseurs non configurés (Ollama arrêté, pas encore de `azd up` pour Foundry) sont
 ignorés avec la raison, et une erreur de connexion ou d'authentification est accompagnée
 d'une piste pour la corriger.
 
-Pour cibler : `--provider foundry`, `--lang fr`, ou un seul pattern
+Pour cibler : `--provider ollama`, `--lang fr`, ou un seul pattern
 (`python -m orchestration_lab handoff --check --provider foundry`).
 
 ## Français ou anglais
@@ -120,16 +120,77 @@ Elle s'ouvre sur http://127.0.0.1:8000 (et n'est joignable que depuis votre mach
 
 Toutes les options marchent aussi : `--provider foundry`, `--trace`, `--port 8080`.
 
-## Passer à un vrai modèle : Microsoft Foundry
+## Passer à un vrai modèle
 
 Le mode `demo` est gratuit et hors ligne, mais ses réponses sont écrites d'avance. Pour
-voir de vrais modèles raisonner, le lab tourne sur **Microsoft Foundry** : paiement au
-token, sans coût fixe, et quelques centimes pour un passage complet des 5 patterns.
+voir de vrais modèles raisonner, deux options :
 
-> GitHub Models, utilisé par les premières versions de ce lab, a été
-> [retiré par GitHub le 30 juillet 2026](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/).
+| | Ollama | Microsoft Foundry |
+|---|---|---|
+| Où tourne le modèle | Sur votre machine | Dans Azure |
+| Coût | Gratuit | Paiement au token, quelques centimes pour les 5 patterns |
+| Ce qu'il faut | Une machine avec 8 Go de RAM ou plus | Un abonnement Azure |
+| Qualité | Bonne sur les patterns simples, moins fiable sur Magentic | Les meilleurs résultats, plus le traçage dans le portail |
+| Temps d'installation | ~10 minutes (surtout le téléchargement du modèle) | ~10 minutes |
 
-### Ce qu'il faut
+Les deux font tourner le même code : seul `--provider` change.
+
+### Option A : Ollama (gratuit, sur votre machine)
+
+#### Étape 1 : installer Ollama
+
+| Système | Commande |
+|---|---|
+| Windows | `winget install Ollama.Ollama`, ou l'installeur de [ollama.com/download](https://ollama.com/download) |
+| macOS | `brew install ollama`, ou l'application de [ollama.com/download](https://ollama.com/download) |
+| Linux | `curl -fsSL https://ollama.com/install.sh \| sh` |
+
+Sous Windows et macOS, Ollama démarre en arrière-plan (icône dans la barre des tâches ou
+la barre de menus). Sous Linux, lancez `ollama serve` s'il ne tourne pas comme service.
+
+#### Étape 2 : télécharger un modèle qui gère les outils
+
+Les agents appellent des outils (fiches, politiques, demandes de congés) : le modèle doit
+gérer l'**appel d'outils**. `qwen2.5:7b` est un bon choix par défaut (environ 4,7 Go) :
+
+```bash
+ollama pull qwen2.5:7b
+ollama list          # le modèle doit apparaître ici
+```
+
+Autres modèles qui gèrent les outils : `llama3.1:8b`, `mistral-nemo`. Pour en changer,
+mettez `OLLAMA_MODEL=llama3.1:8b` dans votre `.env`.
+
+#### Étape 3 : vérifier que ça marche
+
+```bash
+python -m orchestration_lab --check --provider ollama
+```
+
+Comptez quelques minutes : le modèle tourne sur votre processeur ou votre carte
+graphique. ✅ signifie que l'orchestration a fonctionné. Un ⚠️ est fréquent avec les
+petits modèles locaux (un outil sauté, par exemple) : la note précise lequel.
+
+#### Étape 4 : l'utiliser
+
+```bash
+python -m orchestration_lab sequential --provider ollama --lang fr
+python -m orchestration_lab handoff --provider ollama --interactive
+python -m orchestration_lab --web          # puis cliquez sur le bouton « ollama »
+```
+
+Pour faire d'Ollama le fournisseur par défaut, mettez `MODEL_PROVIDER=ollama` dans votre `.env`.
+
+| Symptôme | Solution |
+|---|---|
+| `Ollama ne répond pas sur http://localhost:11434` | Lancez l'application Ollama (Windows, macOS) ou `ollama serve` (Linux). |
+| `modèle qwen2.5:7b absent` | `ollama pull qwen2.5:7b` |
+| Erreur « does not support tools » | Choisissez un modèle qui gère l'appel d'outils (voir l'étape 2). |
+| Très lent, ou Magentic ne termine pas | Une limite normale des petits modèles locaux : essayez `--provider foundry` pour Magentic. |
+
+### Option B : Microsoft Foundry (dans Azure)
+
+#### Ce qu'il faut
 
 - **Un abonnement Azure** sur lequel vous pouvez créer des ressources **et attribuer des
   rôles** (Propriétaire, ou Contributeur + Administrateur du contrôle d'accès en fonction
@@ -144,14 +205,14 @@ token, sans coût fixe, et quelques centimes pour un passage complet des 5 patte
 
   Fermez et rouvrez votre terminal, puis vérifiez : `az version` et `azd version`.
 
-### Étape 1 : se connecter
+#### Étape 1 : se connecter
 
 ```bash
 az login          # ouvre le navigateur ; choisissez le compte et l'abonnement
 azd auth login
 ```
 
-### Étape 2 : déployer Foundry (~5 minutes)
+#### Étape 2 : déployer Foundry (~5 minutes)
 
 Depuis le dossier du dépôt :
 
@@ -174,16 +235,16 @@ Il crée ensuite :
 `MODEL_PROVIDER=foundry`, `FOUNDRY_PROJECT_ENDPOINT=…` et `FOUNDRY_MODEL=…`.
 À partir de là, **Foundry devient le fournisseur par défaut** ; ajoutez `--provider demo` pour revenir au mode démo.
 
-### Étape 3 : vérifier que ça marche
+#### Étape 3 : vérifier que ça marche
 
 ```bash
 python -m orchestration_lab --check --provider foundry
 ```
 
-Vous devez obtenir un tableau de ✅, un par pattern et par langue. Un ⚠️ signifie qu'un
-vrai modèle a pris un autre chemin (un outil sauté, par exemple) ; la note précise lequel.
+Vous devez obtenir un tableau de ✅, un par pattern et par langue. Un ⚠️ signifie que le
+modèle a pris un autre chemin (un outil sauté, par exemple) ; la note précise lequel.
 
-### Étape 4 : l'utiliser
+#### Étape 4 : l'utiliser
 
 ```bash
 python -m orchestration_lab all --trace --lang fr       # les 5 patterns, avec traçage
@@ -198,15 +259,13 @@ Avec `--trace`, chaque exécution apparaît dans le [portail Foundry](https://ai
 onglet **Traçage** de votre projet : l'arbre des appels d'agents, les outils appelés, les
 tokens consommés. C'est le meilleur moyen de comparer le coût des patterns.
 
-### Étape 5 : faire le ménage
+#### Étape 5 : faire le ménage
 
 ```bash
 azd down --purge
 ```
 
 Cette commande supprime tout ce que `azd up` a créé. Lancez-la quand vous avez fini, pour ne rien laisser tourner.
-
-### En cas de problème
 
 | Symptôme | Solution |
 |---|---|
@@ -230,7 +289,7 @@ src/orchestration_lab/
 ├── tools.py                 ← les outils métier (fiches, soldes, politiques, demandes)
 ├── scenario/                ← les données fictives de Néolia (politiques en fr et en en)
 ├── i18n.py                  ← le choix de la langue (fr / en)
-├── config.py                ← le choix du fournisseur (demo, foundry)
+├── config.py                ← le choix du fournisseur (demo, ollama, foundry)
 ├── demo_client.py           ← le client scripté du mode démo
 ├── display.py               ← l'affichage console (couleurs par agent)
 ├── runner.py                ← l'exécution : flux d'événements, dialogue, traces

@@ -4,6 +4,7 @@ Examples:
     python -m orchestration_lab --list
     python -m orchestration_lab sequential                       # demo mode, offline
     python -m orchestration_lab handoff --provider foundry --interactive
+    python -m orchestration_lab magentic --provider ollama
     python -m orchestration_lab magentic --provider foundry --trace
     python -m orchestration_lab all --lang fr                    # everything, in French
     python -m orchestration_lab --web                            # local web page

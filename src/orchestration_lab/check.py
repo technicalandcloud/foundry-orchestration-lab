@@ -8,15 +8,17 @@ whether the right specialist got the handoff, whether tools were called.
 - ⚠️ warning: it worked, but a real model took a different path (e.g. skipped a tool);
 - ❌ fail: an error, no result, or the orchestration did not do its job.
 
-Providers that are not configured (no ``azd up`` yet for Foundry) are skipped,
+Providers that are not configured (Ollama not running, no ``azd up`` yet…) are skipped,
 with the reason. The exit code is 1 if anything failed, so it can run in CI.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
+import urllib.request
 from dataclasses import dataclass, field
 
 from rich.table import Table
@@ -64,6 +66,20 @@ def provider_ready(name: str) -> str | None:
     load_env()
     if name == "demo":
         return None
+    if name == "ollama":
+        host = os.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+        model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+        try:
+            with urllib.request.urlopen(f"{host}/api/tags", timeout=3) as r:
+                models = [m.get("name", "") for m in json.load(r).get("models", [])]
+        except OSError:
+            return tr(
+                f"Ollama ne répond pas sur {host} (lancez l'application Ollama)",
+                f"Ollama is not answering on {host} (start the Ollama app)",
+            )
+        if model not in models and f"{model}:latest" not in models:
+            return tr(f"modèle {model} absent : ollama pull {model}", f"model {model} not pulled: ollama pull {model}")
+        return None
     if name == "foundry":
         if not os.getenv("FOUNDRY_PROJECT_ENDPOINT"):
             return tr(
@@ -104,8 +120,8 @@ def explain_error(provider: str, message: str) -> str:
         (
             ("404", "unknown_model", "model not found", "deploymentnotfound", "not found"),
             tr(
-                "404 : modèle introuvable. Vérifiez FOUNDRY_MODEL dans le .env et le déploiement dans le portail",
-                "404: model not found. Check FOUNDRY_MODEL in .env and the deployment in the portal",
+                "404 : modèle introuvable. Vérifiez OLLAMA_MODEL / FOUNDRY_MODEL dans le .env",
+                "404: model not found. Check OLLAMA_MODEL / FOUNDRY_MODEL in .env",
             ),
         ),
         (

@@ -19,7 +19,9 @@ def test_unconfigured_providers_are_skipped(monkeypatch):
     set_language("en")
     monkeypatch.setattr(check, "load_env", lambda: None)
     monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
+    monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")  # nothing listens there
     assert "azd up" in check.provider_ready("foundry")
+    assert "Ollama" in check.provider_ready("ollama")
     assert check.provider_ready("demo") is None
 
 

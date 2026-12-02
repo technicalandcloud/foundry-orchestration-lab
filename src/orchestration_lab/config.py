@@ -6,11 +6,9 @@ One setting, ``MODEL_PROVIDER`` (or the ``--provider`` CLI option):
 Value       Cost                          What you need
 ==========  ============================  ======================================
 demo        free, offline                 nothing (scripted answers, real orchestration)
+ollama      free, on your machine         Ollama + a model that supports tool calling
 foundry     a few cents per run           a Microsoft Foundry project + ``az login``
 ==========  ============================  ======================================
-
-(GitHub Models, used in earlier versions of the lab, was retired by GitHub on
-30 July 2026.)
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ from dotenv import load_dotenv
 
 from .i18n import tr
 
-PROVIDERS = ("demo", "foundry")
+PROVIDERS = ("demo", "ollama", "foundry")
 
 
 def load_env() -> None:
@@ -74,6 +72,14 @@ def _require(variable: str, help_fr: str, help_en: str) -> str:
 
 
 def _create_client(name: str) -> Any:
+    if name == "ollama":
+        from agent_framework.ollama import OllamaChatClient
+
+        return OllamaChatClient(
+            host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
+            model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
+        )
+
     if name == "foundry":
         from agent_framework.foundry import FoundryChatClient
         from azure.identity import AzureCliCredential
