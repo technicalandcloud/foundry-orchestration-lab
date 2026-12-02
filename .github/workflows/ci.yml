@@ -32,6 +32,7 @@ jobs:
         run: |
           python -m orchestration_lab all --provider demo --lang en
           python -m orchestration_lab all --provider demo --lang fr
+          python -m orchestration_lab --check --provider demo
         env:
           DEMO_DELAY: "0"
 

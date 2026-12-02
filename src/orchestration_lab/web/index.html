@@ -59,7 +59,7 @@
   .pattern[aria-pressed="true"] .num { background: var(--accent); color: #fff; }
   .pattern b { font-weight: 600; }
   .pattern small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
-  .providers { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .providers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .providers button {
     border: 0; border-right: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px;
     padding: 8px 0; cursor: pointer;
@@ -363,14 +363,10 @@ const NAMES = {
 const PROVIDER_HELP = {
   fr: {
     demo: "Hors ligne, sans clé, 0 €. Réponses écrites d'avance ; l'orchestration et les outils sont réels.",
-    github: "GitHub Models, gratuit avec quota. Il faut GITHUB_TOKEN dans le .env.",
-    ollama: "Modèle local avec Ollama, 0 €. Il faut un modèle qui gère les outils.",
     foundry: "Microsoft Foundry, quelques centimes par exécution. Il faut « azd up » et « az login ».",
   },
   en: {
     demo: "Offline, no key, free. Answers are written in advance; the orchestration and tools are real.",
-    github: "GitHub Models, free with a quota. Needs GITHUB_TOKEN in .env.",
-    ollama: "Local model with Ollama, free. Needs a model that supports tool calling.",
     foundry: "Microsoft Foundry, a few cents per run. Needs 'azd up' and 'az login'.",
   },
 };

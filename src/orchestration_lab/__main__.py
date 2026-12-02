@@ -3,10 +3,11 @@
 Examples:
     python -m orchestration_lab --list
     python -m orchestration_lab sequential                       # demo mode, offline
-    python -m orchestration_lab handoff --provider github --interactive
+    python -m orchestration_lab handoff --provider foundry --interactive
     python -m orchestration_lab magentic --provider foundry --trace
     python -m orchestration_lab all --lang fr                    # everything, in French
     python -m orchestration_lab --web                            # local web page
+    python -m orchestration_lab --check --provider all           # end-to-end check of every provider
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--provider",
-        choices=PROVIDERS,
+        choices=[*PROVIDERS, "all"],
         help=tr(
             "fournisseur de modèle (défaut : MODEL_PROVIDER ou demo)",
             "model provider (default: MODEL_PROVIDER or demo)",
@@ -110,7 +111,26 @@ def main(argv: list[str] | None = None) -> None:
         default=8000,
         help=tr("port de l'interface web (défaut : 8000)", "web page port (default: 8000)"),
     )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=tr(
+            "vérifie de bout en bout les patterns (un fournisseur, ou --provider all)",
+            "end-to-end check of the patterns (one provider, or --provider all)",
+        ),
+    )
     args = parser.parse_args(argv)
+
+    if args.check:
+        from .check import run_checks
+
+        keys = list(PATTERNS) if args.pattern in (None, "all") else [args.pattern]
+        # Without --lang, the check covers both languages.
+        languages = [args.lang] if args.lang else list(LANGUAGES)
+        sys.exit(asyncio.run(run_checks(args.provider, keys, languages)))
+
+    if args.provider == "all":
+        parser.error(tr("--provider all ne s'utilise qu'avec --check", "--provider all only works with --check"))
 
     if args.web:
         from .web import start_server

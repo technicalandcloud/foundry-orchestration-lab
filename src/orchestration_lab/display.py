@@ -176,7 +176,8 @@ class Display:
         elif ev.type in ("failed", "error", "executor_failed"):
             details = getattr(ev, "details", None) or data
             self._emit("error", agent=agent, message=str(details))
-            console.print(f"\n[bold red]{tr(f'Erreur ({agent}) :', f'Error ({agent}):')}[/bold red] {details}")
+            if self.verbose:
+                console.print(f"\n[bold red]{tr(f'Erreur ({agent}) :', f'Error ({agent}):')}[/bold red] {details}")
 
     def _magentic(self, data: Any) -> None:
         kind = str(getattr(data, "event_type", "")).split(".")[-1].lower()

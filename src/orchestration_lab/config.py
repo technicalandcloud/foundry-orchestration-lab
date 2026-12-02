@@ -6,10 +6,11 @@ One setting, ``MODEL_PROVIDER`` (or the ``--provider`` CLI option):
 Value       Cost                          What you need
 ==========  ============================  ======================================
 demo        free, offline                 nothing (scripted answers, real orchestration)
-github      free (limited quota)          a GitHub token (GITHUB_TOKEN)
-ollama      free, local                   Ollama + a model that supports tool calling
 foundry     a few cents per run           a Microsoft Foundry project + ``az login``
 ==========  ============================  ======================================
+
+(GitHub Models, used in earlier versions of the lab, was retired by GitHub on
+30 July 2026.)
 """
 
 from __future__ import annotations
@@ -23,9 +24,7 @@ from dotenv import load_dotenv
 
 from .i18n import tr
 
-PROVIDERS = ("demo", "github", "ollama", "foundry")
-
-GITHUB_MODELS_ENDPOINT = "https://models.github.ai/inference"
+PROVIDERS = ("demo", "foundry")
 
 
 def load_env() -> None:
@@ -75,27 +74,6 @@ def _require(variable: str, help_fr: str, help_en: str) -> str:
 
 
 def _create_client(name: str) -> Any:
-    if name == "github":
-        from agent_framework.openai import OpenAIChatCompletionClient
-
-        return OpenAIChatCompletionClient(
-            model=os.getenv("GITHUB_MODEL", "openai/gpt-4.1-mini"),
-            api_key=_require(
-                "GITHUB_TOKEN",
-                "Créez un token GitHub (fine-grained, permission « Models: read ») et ajoutez-le au .env.",
-                "Create a fine-grained GitHub token with the 'Models: read' permission and add it to .env.",
-            ),
-            base_url=GITHUB_MODELS_ENDPOINT,
-        )
-
-    if name == "ollama":
-        from agent_framework.ollama import OllamaChatClient
-
-        return OllamaChatClient(
-            host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
-            model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
-        )
-
     if name == "foundry":
         from agent_framework.foundry import FoundryChatClient
         from azure.identity import AzureCliCredential

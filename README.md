@@ -10,9 +10,8 @@ sequential, concurrent, group chat, handoff and Magentic.
 - ✅ **Running in 30 seconds, no key, no cost**, thanks to the `demo` mode.
 - ✅ **Bilingual**: everything the lab shows (agents, data, console, web page) exists in English and French.
 - ✅ **A teaching web page** that shows, live, who decides which agent speaks.
-- ✅ **4 providers**: offline demo, GitHub Models (free), Ollama (local), Microsoft Foundry.
+- ✅ **2 providers**: an offline demo (free) and Microsoft Foundry (real models, pay per token).
 - ✅ **Real tools**: agents read local HR data (records, balances, policies); nothing is made up.
-- ✅ **Foundry deployed in one command** (`azd up`), Entra ID authentication, traces in the portal.
 - ✅ **Tested in CI** every week, to catch breaking changes in new framework versions early.
 
 > The company "Néolia" and all its data are fictional.
@@ -50,7 +49,33 @@ python -m orchestration_lab --web      # the same, in a teaching web page
 In `demo` mode, the agents' answers are **written in advance**, but everything else is
 real: the orchestration, the tool calls, the handoffs between agents, Magentic's progress
 ledger. It's ideal to understand the mechanics, rehearse a demo or run CI. To watch real
-models reason, switch to one of the providers below.
+models reason, switch to Microsoft Foundry (see below).
+
+## Checking everything end to end
+
+One command runs the 5 patterns on every provider you have configured, in both
+languages, and checks the **orchestration** (not the wording):
+
+```bash
+python -m orchestration_lab --check --provider all
+```
+
+| Pattern | What is checked |
+|---|---|
+| Sequential | The three agents spoke in the planned order; the analyst used its tools |
+| Concurrent | All three experts answered, and a synthesis came out |
+| Group chat | The reviewer approved before the 6-round limit |
+| Handoff | The front desk handed off to `leave`, which submitted the request |
+| Magentic | The manager delegated to the three agents and finished |
+| All | No error, a final result, an answer in the requested language |
+
+✅ means the orchestration behaved as designed, ⚠️ that it worked but a real model took
+another path (skipped a tool, for instance), ❌ that something is broken. Providers that
+are not set up (no `azd up` yet for Foundry) are skipped with the reason,
+and a connection or authentication error comes with a hint on how to fix it.
+
+Narrow it down when needed: `--provider foundry`, `--lang fr`, or a single pattern
+(`python -m orchestration_lab handoff --check --provider foundry`).
 
 ## English or French
 
@@ -91,56 +116,103 @@ It opens at http://127.0.0.1:8000 (and can only be reached from your machine).
   number of agent turns, tool calls and orchestration decisions.
 - **The demo speed** can be set (fast, normal, slow) to match your pace when explaining out loud.
 
-All the options work too: `--provider github`, `--trace`, `--port 8080`.
+All the options work too: `--provider foundry`, `--trace`, `--port 8080`.
 
-## Using a real model
+## Using a real model: Microsoft Foundry
 
-Copy `.env.example` to `.env`, then pick a provider. You can also choose it on each run
-with `--provider`.
+The `demo` mode is free and offline, but its answers are written in advance. To watch real
+models reason, the lab runs on **Microsoft Foundry**: you pay per token, with no fixed
+cost, and a full run of the 5 patterns costs a few cents.
 
-| Provider | Cost | What you need |
-|---|---|---|
-| `demo` | Free, offline | Nothing |
-| `github` | Free (limited quota) | A [GitHub token](https://github.com/settings/personal-access-tokens/new) with the **Models: read** permission, in `GITHUB_TOKEN` |
-| `ollama` | Free, on your machine | [Ollama](https://ollama.com) and a model that supports tools: `ollama pull qwen2.5:7b` |
-| `foundry` | A few cents per run | An Azure subscription, see below |
+> GitHub Models, used by earlier versions of this lab, was
+> [retired by GitHub on 30 July 2026](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/).
+
+### What you need
+
+- **An Azure subscription** in which you can create resources **and assign roles**
+  (Owner, or Contributor + Role Based Access Control Administrator). The template gives
+  you the *Azure AI User* role on the Foundry resource.
+- **Azure CLI** and **Azure Developer CLI (azd)**:
+
+  | System | Command |
+  |---|---|
+  | Windows | `winget install Microsoft.AzureCLI` then `winget install Microsoft.Azd` |
+  | macOS | `brew install azure-cli` then `brew tap azure/azd && brew install azd` |
+  | Linux | [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli-linux) and [azd](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) |
+
+  Close and reopen your terminal afterwards, then check: `az version` and `azd version`.
+
+### Step 1: sign in
 
 ```bash
-python -m orchestration_lab handoff --provider github --interactive
-python -m orchestration_lab magentic --provider ollama
+az login          # opens the browser; pick the account and the subscription
+azd auth login
+```
+
+### Step 2: deploy Foundry (~5 minutes)
+
+From the repository folder:
+
+```bash
+azd up
+```
+
+`azd` asks three questions:
+1. **Environment name**: anything short, e.g. `orchestration-lab`. It names the resource group `rg-orchestration-lab`.
+2. **Subscription**: pick yours.
+3. **Location**, if asked: **Sweden Central** (the default in the template), where the model is available.
+
+It then creates:
+- a **Foundry** resource and a **project**;
+- a **gpt-5.4-mini** deployment in GlobalStandard (pay per token, no fixed cost);
+- **Application Insights**, connected to the project for tracing;
+- the **Azure AI User** role for you. Authentication goes through Entra ID: API keys are disabled.
+
+At the end, the `postprovision` hook writes three lines to your `.env`:
+`MODEL_PROVIDER=foundry`, `FOUNDRY_PROJECT_ENDPOINT=…` and `FOUNDRY_MODEL=…`.
+From now on, **Foundry is the default provider**; add `--provider demo` to go back to demo mode.
+
+### Step 3: check that it works
+
+```bash
+python -m orchestration_lab --check --provider foundry
+```
+
+You should get a table of ✅, one per pattern and per language. A ⚠️ means a real model
+took another path (skipped a tool, for instance); the note says which.
+
+### Step 4: use it
+
+```bash
+python -m orchestration_lab all --trace                 # the 5 patterns, with tracing
+python -m orchestration_lab handoff --interactive       # a real dialogue with the leave desk
+python -m orchestration_lab --web                       # the web page, "foundry" button
 ```
 
 With `--interactive`, the handoff pattern becomes a real dialogue: after each answer,
 you can keep talking to the agent ("and how many RTT days do I have left?").
 
-### Microsoft Foundry in one command
+With `--trace`, each run shows up in the [Foundry portal](https://ai.azure.com), in your
+project's **Tracing** tab: the tree of agent calls, the tools called, the tokens used.
+It's the best way to compare the cost of the patterns.
 
-You need the [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) and the Azure CLI.
+### Step 5: clean up
 
 ```bash
-az login
-azd auth login
-azd up          # ~5 min: Foundry + project + model + Application Insights + role
-python -m orchestration_lab all --provider foundry --trace
+azd down --purge
 ```
 
-`azd up` creates a resource group `rg-<environment>` containing:
-- a **Foundry** resource and a **project**;
-- a **gpt-5.4-mini** deployment in GlobalStandard (pay per token, no fixed cost);
-- **Application Insights**, connected to the project;
-- the **Azure AI User** role for you. Authentication goes through Entra ID: API keys are disabled.
+This deletes everything `azd up` created. Run it when you're done, so nothing is left behind.
 
-The `postprovision` hook then writes the project endpoint to your `.env`.
+### If something goes wrong
 
-With `--trace`, each run shows up in the Foundry portal (**Tracing** tab): the tree of
-agent calls, the tools called, the tokens used. It's the best way to compare the cost of
-the patterns.
-
-To change region or model: `azd env set AZURE_LOCATION francecentral` before `azd up`,
-or edit the parameters in `infra/main.bicep`. First check that the model is
-[available in the region](https://learn.microsoft.com/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability).
-
-To delete everything: `azd down --purge`.
+| Symptom | Fix |
+|---|---|
+| `Missing variable FOUNDRY_PROJECT_ENDPOINT` | `azd up` did not finish, or `.env` was not written. `azd env get-values` shows the values; copy them into `.env`. |
+| 401 or 403 right after `azd up` | The role takes a few minutes to propagate. Wait 5 minutes, check that `az login` uses the same account, then try again. |
+| `azd up` fails on the role assignment | Your account cannot assign roles on the subscription: ask for *Role Based Access Control Administrator*, or ask an admin to run `azd up`. |
+| Model or quota not available in the region | `azd env set AZURE_LOCATION francecentral` (or another region), then `azd up` again. Check the [model availability by region](https://learn.microsoft.com/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability). |
+| `AzureCliCredential` error | Your Azure session expired: `az login`. |
 
 ## Repository layout
 
@@ -156,10 +228,11 @@ src/orchestration_lab/
 ├── tools.py                 ← the business tools (records, balances, policies, requests)
 ├── scenario/                ← Néolia's fictional data (policies in fr and en)
 ├── i18n.py                  ← language selection (fr / en)
-├── config.py                ← provider selection (demo, github, ollama, foundry)
+├── config.py                ← provider selection (demo, foundry)
 ├── demo_client.py           ← the scripted client used in demo mode
 ├── display.py               ← console output (one colour per agent)
 ├── runner.py                ← running a pattern: event stream, dialogue, tracing
+├── check.py                 ← the end-to-end check (--check)
 ├── web.py                   ← the web page server (FastAPI + WebSocket)
 └── web/index.html           ← the teaching web page
 infra/                       ← Bicep for azd (Foundry, model, tracing, role)
