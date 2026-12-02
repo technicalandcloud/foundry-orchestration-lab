@@ -1,7 +1,7 @@
-"""Tests de bout en bout en mode démo : aucune clé, aucun réseau, aucun coût.
+"""End-to-end tests in demo mode: no key, no network, no cost.
 
-Ils vérifient l'orchestration (qui parle, dans quel ordre, quels outils sont
-appelés), pas la qualité des textes.
+They check the orchestration (who speaks, in which order, which tools are
+called), not the quality of the texts. Every test runs in French and in English.
 """
 
 import os
@@ -12,69 +12,91 @@ from agent_framework import Message
 os.environ["DEMO_DELAY"] = "0"
 
 from orchestration_lab import tools
-from orchestration_lab.config import fournisseur
-from orchestration_lab.execution import executer
+from orchestration_lab.config import get_provider
+from orchestration_lab.i18n import set_language
 from orchestration_lab.patterns import PATTERNS, p3_group_chat
+from orchestration_lab.runner import run_pattern
 
 
-async def lancer(cle, **kwargs):
-    return await executer(PATTERNS[cle], fournisseur("demo"), verbeux=False, **kwargs)
+@pytest.fixture(params=["fr", "en"])
+def lang(request):
+    set_language(request.param)
+    return request.param
 
 
-@pytest.mark.parametrize("cle", list(PATTERNS))
-async def test_chaque_pattern_produit_un_resultat(cle):
-    a = await lancer(cle)
-    assert a.resultat_final, f"{cle} : aucun résultat final"
+async def run(key, **kwargs):
+    return await run_pattern(PATTERNS[key], get_provider("demo"), verbose=False, **kwargs)
 
 
-async def test_sequentiel_respecte_l_ordre():
-    a = await lancer("sequentiel")
-    assert a.ordre_parole == ["analyste_rh", "redacteur", "relecteur_conformite"]
-    assert a.outils_appeles == ["fiche_employe", "consulter_politique"]
+@pytest.mark.parametrize("key", list(PATTERNS))
+async def test_every_pattern_produces_a_result(key, lang):
+    d = await run(key)
+    assert d.final_result, f"{key}: no final result"
 
 
-async def test_concurrent_interroge_les_trois_experts():
-    a = await lancer("concurrent")
-    assert {"juriste", "manager_equipe", "bien_etre"} <= set(a.ordre_parole)
-    assert "Synthèse" in a.resultat_final
+async def test_sequential_keeps_the_order(lang):
+    d = await run("sequential")
+    assert d.speakers == ["hr_analyst", "writer", "compliance_reviewer"]
+    assert d.tools_called == ["get_employee_record", "get_policy"]
 
 
-async def test_group_chat_s_arrete_a_l_approbation():
-    a = await lancer("group-chat")
-    assert a.ordre_parole == ["redacteur_offre", "relecteur_inclusif"] * 2
-    assert a.resultat_final.startswith("Offre v2")
+async def test_concurrent_asks_the_three_experts(lang):
+    d = await run("concurrent")
+    assert {"legal_advisor", "team_manager", "wellbeing_advisor"} <= set(d.speakers)
+    assert d.final_result.startswith({"fr": "Synthèse", "en": "Synthesis"}[lang])
 
 
-def test_critere_d_arret_group_chat_est_strict():
-    def msg(texte):
-        return Message(role="assistant", contents=[texte], author_name="relecteur_inclusif")
-
-    assert p3_group_chat.approuve([msg("APPROUVÉ : parfait.")])
-    # Le piège de l'ancien dépôt : un mot-clé positif au milieu d'un refus.
-    assert not p3_group_chat.approuve([msg("À REVOIR : ce n'est pas encore ready, pas approuvé.")])
+async def test_group_chat_stops_on_approval(lang):
+    d = await run("group-chat")
+    assert d.speakers == ["job_ad_writer", "inclusion_reviewer"] * 2
+    assert d.final_result.startswith({"fr": "Offre v2", "en": "Ad v2"}[lang])
 
 
-async def test_handoff_transfere_vers_le_bon_specialiste():
-    a = await lancer("handoff")
-    assert a.transferts == [("accueil", "conges")]
-    assert a.outils_appeles == ["solde_conges", "enregistrer_demande_conges"]
+@pytest.mark.parametrize(
+    ("text", "approved"),
+    [
+        ("APPROUVÉ : parfait.", True),
+        ("APPROVED: great.", True),
+        # The classic trap: a positive keyword in the middle of a refusal.
+        ("À REVOIR : ce n'est pas encore ready, pas approuvé.", False),
+        ("NEEDS WORK: not approved yet.", False),
+    ],
+)
+def test_group_chat_stop_criterion_is_strict(text, approved):
+    msg = Message(role="assistant", contents=[text], author_name="inclusion_reviewer")
+    assert p3_group_chat.is_approved([msg]) is approved
 
 
-async def test_handoff_dialogue_puis_termine():
-    a = await lancer("handoff", reponses_utilisateur=["Merci, et combien de RTT me reste-t-il ?"])
-    assert a.ordre_parole.count("conges") == 2
+async def test_handoff_routes_to_the_right_specialist(lang):
+    d = await run("handoff")
+    assert d.handoffs == [("reception", "leave")]
+    assert d.tools_called == ["get_leave_balance", "submit_leave_request"]
 
 
-async def test_magentic_delegue_aux_trois_agents():
-    a = await lancer("magentic")
-    assert [x for x in a.ordre_parole if x != "manager_magentic"] == ["analyste_rh", "responsable_it", "redacteur"]
-    assert "J+30" in a.resultat_final
+async def test_handoff_dialogue_then_ends(lang):
+    follow_up = {
+        "fr": "Merci, et combien de RTT me reste-t-il ?",
+        "en": "Thanks, and how many RTT days do I have left?",
+    }
+    d = await run("handoff", user_replies=[follow_up[lang]])
+    assert d.speakers.count("leave") == 2
 
 
-def test_outil_refuse_un_solde_insuffisant():
-    resultat = tools.enregistrer_demande_conges.func("E1002", "2027-03-01", 10)
-    assert resultat.startswith("Refusé")
+async def test_magentic_delegates_to_the_three_agents(lang):
+    d = await run("magentic")
+    assert [x for x in d.speakers if x != "magentic_manager"] == ["hr_analyst", "it_manager", "writer"]
+    assert {"fr": "J+30", "en": "D+30"}[lang] in d.final_result
 
 
-def test_outil_politique_inconnue():
-    assert "Thèmes disponibles" in tools.consulter_politique.func("cantine")
+def test_tool_rejects_insufficient_balance(lang):
+    result = tools.submit_leave_request.func("E1002", "2027-03-01", 10)
+    assert result.startswith({"fr": "Refusé", "en": "Rejected"}[lang])
+
+
+def test_tool_unknown_topic(lang):
+    assert {"fr": "Thèmes disponibles", "en": "Available topics"}[lang] in tools.get_policy.func("canteen")
+
+
+def test_tool_accepts_french_topic_names():
+    set_language("en")
+    assert "remote" in tools.get_policy.func("télétravail")

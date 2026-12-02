@@ -1,18 +1,18 @@
 param location string
 param tags object
-param nomFoundry string
-param nomProjet string
+param foundryName string
+param projectName string
 param modelName string
 param modelVersion string
 param modelCapacity int
 param principalId string
-param suffixe string
+param suffix string
 
-// Rôle intégré « Azure AI User » (renommé « Foundry User » dans le portail).
-var roleAzureAiUser = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+// Built-in "Azure AI User" role (shown as "Foundry User" in the portal).
+var azureAiUserRole = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'log-${suffixe}'
+  name: 'log-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -22,7 +22,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 }
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-${suffixe}'
+  name: 'appi-${suffix}'
   location: location
   tags: tags
   kind: 'web'
@@ -33,7 +33,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
-  name: nomFoundry
+  name: foundryName
   location: location
   tags: tags
   kind: 'AIServices'
@@ -41,25 +41,25 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   identity: { type: 'SystemAssigned' }
   properties: {
     allowProjectManagement: true
-    customSubDomainName: nomFoundry
+    customSubDomainName: foundryName
     publicNetworkAccess: 'Enabled'
-    disableLocalAuth: true // Entra ID uniquement : aucune clé d'API à faire fuiter
+    disableLocalAuth: true // Entra ID only: no API key that could leak
   }
 }
 
-resource projet 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
+resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   parent: foundry
-  name: nomProjet
+  name: projectName
   location: location
   tags: tags
   identity: { type: 'SystemAssigned' }
   properties: {
-    displayName: 'Lab orchestration multi-agents'
-    description: 'Les 5 patterns d\'orchestration de Microsoft Agent Framework'
+    displayName: 'Multi-agent orchestration lab'
+    description: 'The 5 orchestration patterns of Microsoft Agent Framework'
   }
 }
 
-resource deploiement 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
+resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: foundry
   name: modelName
   sku: {
@@ -75,9 +75,9 @@ resource deploiement 'Microsoft.CognitiveServices/accounts/deployments@2025-06-0
   }
 }
 
-// Relie Application Insights au projet : les traces apparaissent dans le portail Foundry.
-resource connexionTraces 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
-  parent: projet
+// Connects Application Insights to the project: traces show up in the Foundry portal.
+resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
+  parent: project
   name: 'appinsights'
   properties: {
     category: 'AppInsights'
@@ -94,15 +94,15 @@ resource connexionTraces 'Microsoft.CognitiveServices/accounts/projects/connecti
   }
 }
 
-resource roleUtilisateur 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(principalId)) {
-  name: guid(foundry.id, principalId, roleAzureAiUser)
+resource userRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(principalId)) {
+  name: guid(foundry.id, principalId, azureAiUserRole)
   scope: foundry
   properties: {
     principalId: principalId
     principalType: 'User'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleAzureAiUser)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', azureAiUserRole)
   }
 }
 
-output projectEndpoint string = 'https://${nomFoundry}.services.ai.azure.com/api/projects/${projet.name}'
-output deploymentName string = deploiement.name
+output projectEndpoint string = 'https://${foundryName}.services.ai.azure.com/api/projects/${project.name}'
+output deploymentName string = deployment.name

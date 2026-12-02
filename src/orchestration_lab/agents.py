@@ -1,203 +1,278 @@
-"""Les agents du scénario RH.
+"""The HR scenario agents.
 
-Un agent = un nom, une description (utilisée par les orchestrateurs pour choisir
-qui parle) et des instructions. Les noms sont en ASCII : ils servent aussi à
-nommer les outils de handoff (``handoff_to_conges``…).
+An agent = a name, a description (used by orchestrators to choose who speaks) and
+instructions. Names are ASCII identifiers: they also name the handoff tools
+(``handoff_to_leave``…). Descriptions and instructions follow the current language.
 """
 
 from __future__ import annotations
 
 from agent_framework import Agent
 
-from .config import Fournisseur
-from .tools import consulter_politique, enregistrer_demande_conges, fiche_employe, solde_conges
+from .config import Provider
+from .i18n import tr
+from .tools import get_employee_record, get_leave_balance, get_policy, submit_leave_request
 
-STYLE = "Réponds en français, de façon concise et factuelle. N'invente aucune donnée : utilise tes outils."
 
-
-def creer(f: Fournisseur, nom: str, description: str, instructions: str, tools=None, *, handoff: bool = False) -> Agent:
+def create(p: Provider, name: str, description: str, instructions: str, tools=None, *, handoff: bool = False) -> Agent:
+    style = tr(
+        "Réponds en français, de façon concise et factuelle. N'invente aucune donnée : utilise tes outils.",
+        "Answer in English, concisely and factually. Never make up data: use your tools.",
+    )
     return Agent(
-        client=f.client(nom),
-        name=nom,
+        client=p.client(name),
+        name=name,
         description=description,
-        instructions=f"{instructions}\n\n{STYLE}",
+        instructions=f"{instructions}\n\n{style}",
         tools=tools,
-        # Exigé par HandoffBuilder : l'historique local reste cohérent quand un
-        # appel d'outil de transfert interrompt le tour de l'agent.
+        # Required by HandoffBuilder: keeps the local history consistent when a
+        # handoff tool call interrupts the agent's turn.
         require_per_service_call_history_persistence=handoff,
     )
 
 
-# --- Agents partagés entre plusieurs patterns --------------------------------
+# --- Agents shared by several patterns -------------------------------------------
 
 
-def analyste_rh(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "analyste_rh",
-        "Consulte les fiches employés et les politiques RH.",
-        "Tu es analyste RH. Rassemble les faits utiles (fiche de l'employé, politique concernée) "
-        "et présente-les sous forme de liste.",
-        tools=[fiche_employe, consulter_politique],
+def hr_analyst(p: Provider) -> Agent:
+    return create(
+        p,
+        "hr_analyst",
+        tr("Consulte les fiches employés et les politiques RH.", "Looks up employee records and HR policies."),
+        tr(
+            "Tu es analyste RH. Rassemble les faits utiles (fiche de l'employé, politique concernée) "
+            "et présente-les sous forme de liste.",
+            "You are an HR analyst. Gather the relevant facts (employee record, applicable policy) "
+            "and present them as a list.",
+        ),
+        tools=[get_employee_record, get_policy],
     )
 
 
-def redacteur(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "redacteur",
-        "Rédige des e-mails et des documents RH clairs et chaleureux.",
-        "Tu es rédacteur RH. À partir des éléments fournis par tes collègues, rédige un texte "
-        "clair, chaleureux et prêt à envoyer.",
+def writer(p: Provider) -> Agent:
+    return create(
+        p,
+        "writer",
+        tr(
+            "Rédige des e-mails et des documents RH clairs et chaleureux.",
+            "Writes clear, warm HR emails and documents.",
+        ),
+        tr(
+            "Tu es rédacteur RH. À partir des éléments fournis par tes collègues, rédige un texte "
+            "clair, chaleureux et prêt à envoyer.",
+            "You are an HR writer. From the facts your colleagues provide, write a clear, warm text "
+            "that is ready to send.",
+        ),
     )
 
 
-# --- 1. Séquentiel -------------------------------------------------------------
+# --- 1. Sequential -----------------------------------------------------------------
 
 
-def relecteur_conformite(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "relecteur_conformite",
-        "Vérifie qu'un texte respecte les politiques RH.",
-        "Tu es relecteur conformité. Vérifie le texte du rédacteur point par point contre la "
-        "politique d'onboarding, corrige ce qui manque et livre la version finale.",
-        tools=[consulter_politique],
+def compliance_reviewer(p: Provider) -> Agent:
+    return create(
+        p,
+        "compliance_reviewer",
+        tr("Vérifie qu'un texte respecte les politiques RH.", "Checks that a text follows the HR policies."),
+        tr(
+            "Tu es relecteur conformité. Vérifie le texte du rédacteur point par point contre la "
+            "politique d'onboarding, corrige ce qui manque et livre la version finale.",
+            "You are a compliance reviewer. Check the writer's text point by point against the "
+            "onboarding policy, fix what is missing and deliver the final version.",
+        ),
+        tools=[get_policy],
     )
 
 
-# --- 2. Concurrent -------------------------------------------------------------
+# --- 2. Concurrent -----------------------------------------------------------------
 
 
-def juriste(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "juriste",
-        "Analyse une demande au regard des politiques internes.",
-        "Tu es juriste RH. Analyse la demande uniquement sous l'angle des règles internes.",
-        tools=[consulter_politique],
+def legal_advisor(p: Provider) -> Agent:
+    return create(
+        p,
+        "legal_advisor",
+        tr("Analyse une demande au regard des politiques internes.", "Assesses a request against internal policies."),
+        tr(
+            "Tu es juriste RH. Analyse la demande uniquement sous l'angle des règles internes.",
+            "You are an HR legal advisor. Assess the request only from the internal-rules angle.",
+        ),
+        tools=[get_policy],
     )
 
 
-def manager_equipe(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "manager_equipe",
-        "Évalue l'impact d'une demande sur l'équipe.",
-        "Tu es manager. Analyse la demande uniquement sous l'angle de l'organisation de l'équipe.",
-        tools=[fiche_employe],
+def team_manager(p: Provider) -> Agent:
+    return create(
+        p,
+        "team_manager",
+        tr("Évalue l'impact d'une demande sur l'équipe.", "Assesses a request's impact on the team."),
+        tr(
+            "Tu es manager. Analyse la demande uniquement sous l'angle de l'organisation de l'équipe.",
+            "You are a manager. Assess the request only from the team-organisation angle.",
+        ),
+        tools=[get_employee_record],
     )
 
 
-def bien_etre(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "bien_etre",
-        "Évalue l'impact d'une demande sur la qualité de vie au travail.",
-        "Tu es référent qualité de vie au travail. Analyse la demande uniquement sous cet angle.",
+def wellbeing_advisor(p: Provider) -> Agent:
+    return create(
+        p,
+        "wellbeing_advisor",
+        tr(
+            "Évalue l'impact d'une demande sur la qualité de vie au travail.",
+            "Assesses a request's impact on wellbeing at work.",
+        ),
+        tr(
+            "Tu es référent qualité de vie au travail. Analyse la demande uniquement sous cet angle.",
+            "You are the workplace wellbeing advisor. Assess the request only from that angle.",
+        ),
     )
 
 
-def synthese(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "synthese",
-        "Fusionne plusieurs avis en une recommandation.",
-        "Tu reçois les avis de plusieurs experts. Fais-en une synthèse de 3 lignes maximum, "
-        "signale les désaccords et termine par une recommandation claire.",
+def synthesizer(p: Provider) -> Agent:
+    return create(
+        p,
+        "synthesizer",
+        tr("Fusionne plusieurs avis en une recommandation.", "Merges several opinions into one recommendation."),
+        tr(
+            "Tu reçois les avis de plusieurs experts. Fais-en une synthèse de 3 lignes maximum, "
+            "signale les désaccords et termine par une recommandation claire.",
+            "You receive several experts' opinions. Summarise them in 3 lines at most, flag any "
+            "disagreement and end with a clear recommendation.",
+        ),
     )
 
 
-# --- 3. Group chat -------------------------------------------------------------
+# --- 3. Group chat -----------------------------------------------------------------
 
 
-def redacteur_offre(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "redacteur_offre",
-        "Rédige et corrige l'offre d'emploi.",
-        "Tu rédiges une offre d'emploi. À chaque tour, intègre TOUTES les remarques du relecteur "
-        "et renvoie le texte complet de l'offre.",
+def job_ad_writer(p: Provider) -> Agent:
+    return create(
+        p,
+        "job_ad_writer",
+        tr("Rédige et corrige l'offre d'emploi.", "Writes and revises the job ad."),
+        tr(
+            "Tu rédiges une offre d'emploi. À chaque tour, intègre TOUTES les remarques du relecteur "
+            "et renvoie le texte complet de l'offre.",
+            "You write a job ad. On every turn, apply ALL of the reviewer's comments and send back "
+            "the full text of the ad.",
+        ),
     )
 
 
-def relecteur_inclusif(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "relecteur_inclusif",
-        "Relit l'offre : inclusion, clarté, conformité.",
-        "Tu relis une offre d'emploi (inclusion, clarté, cohérence avec la politique de télétravail). "
-        "Commence TOUJOURS ta réponse par « APPROUVÉ » si l'offre est prête, sinon par « À REVOIR » "
-        "suivi de tes remarques précises.",
-        tools=[consulter_politique],
+def inclusion_reviewer(p: Provider) -> Agent:
+    return create(
+        p,
+        "inclusion_reviewer",
+        tr("Relit l'offre : inclusion, clarté, conformité.", "Reviews the ad: inclusion, clarity, compliance."),
+        tr(
+            "Tu relis une offre d'emploi (inclusion, clarté, cohérence avec la politique de télétravail). "
+            "Commence TOUJOURS ta réponse par « APPROUVÉ » si l'offre est prête, sinon par « À REVOIR » "
+            "suivi de tes remarques précises.",
+            "You review a job ad (inclusion, clarity, consistency with the remote-work policy). "
+            "ALWAYS start your answer with 'APPROVED' if the ad is ready, otherwise with 'NEEDS WORK' "
+            "followed by your precise comments.",
+        ),
+        tools=[get_policy],
     )
 
 
-# --- 4. Handoff ----------------------------------------------------------------
+# --- 4. Handoff --------------------------------------------------------------------
 
 
-def accueil(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "accueil",
-        "Point d'entrée : identifie le besoin et oriente vers le bon service.",
-        "Tu es l'accueil RH. Ne réponds pas toi-même au fond : identifie le besoin et transfère "
-        "immédiatement au bon spécialiste avec tes outils de transfert.",
+def reception(p: Provider) -> Agent:
+    return create(
+        p,
+        "reception",
+        tr(
+            "Point d'entrée : identifie le besoin et oriente vers le bon service.",
+            "Entry point: identifies the need and routes to the right desk.",
+        ),
+        tr(
+            "Tu es l'accueil RH. Ne réponds pas toi-même au fond : identifie le besoin et transfère "
+            "immédiatement au bon spécialiste avec tes outils de transfert.",
+            "You are the HR front desk. Do not answer the substance yourself: identify the need and "
+            "hand off immediately to the right specialist with your handoff tools.",
+        ),
         handoff=True,
     )
 
 
-def conges(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "conges",
-        "Gère les soldes et les demandes de congés et de RTT.",
-        "Tu es le spécialiste congés. Vérifie le solde, applique la politique, puis enregistre "
-        "la demande si elle est possible. Donne le numéro de demande.",
-        tools=[solde_conges, enregistrer_demande_conges, consulter_politique],
+def leave(p: Provider) -> Agent:
+    return create(
+        p,
+        "leave",
+        tr("Gère les soldes et les demandes de congés et de RTT.", "Handles leave and RTT balances and requests."),
+        tr(
+            "Tu es le spécialiste congés. Vérifie le solde, applique la politique, puis enregistre "
+            "la demande si elle est possible. Donne le numéro de demande.",
+            "You are the leave specialist. Check the balance, apply the policy, then submit the "
+            "request if it is allowed. Give the request number.",
+        ),
+        tools=[get_leave_balance, submit_leave_request, get_policy],
         handoff=True,
     )
 
 
-def paie(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "paie",
-        "Répond aux questions de paie et de bulletins de salaire.",
-        "Tu es le spécialiste paie. Réponds en t'appuyant sur la politique de paie.",
-        tools=[consulter_politique],
+def payroll(p: Provider) -> Agent:
+    return create(
+        p,
+        "payroll",
+        tr("Répond aux questions de paie et de bulletins de salaire.", "Answers payroll and payslip questions."),
+        tr(
+            "Tu es le spécialiste paie. Réponds en t'appuyant sur la politique de paie.",
+            "You are the payroll specialist. Answer based on the payroll policy.",
+        ),
+        tools=[get_policy],
         handoff=True,
     )
 
 
-def support_it(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "support_it",
-        "Répond aux questions de matériel et d'accès informatiques.",
-        "Tu es le support IT. Réponds en t'appuyant sur la politique matériel.",
-        tools=[consulter_politique],
+def it_support(p: Provider) -> Agent:
+    return create(
+        p,
+        "it_support",
+        tr(
+            "Répond aux questions de matériel et d'accès informatiques.",
+            "Answers questions about IT equipment and access.",
+        ),
+        tr(
+            "Tu es le support IT. Réponds en t'appuyant sur la politique matériel.",
+            "You are IT support. Answer based on the equipment policy.",
+        ),
+        tools=[get_policy],
         handoff=True,
     )
 
 
-# --- 5. Magentic ---------------------------------------------------------------
+# --- 5. Magentic -------------------------------------------------------------------
 
 
-def responsable_it(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "responsable_it",
-        "Prépare le matériel et les accès des nouveaux arrivants.",
-        "Tu es responsable IT. Liste le matériel et les accès à préparer, avec les délais.",
-        tools=[consulter_politique, fiche_employe],
+def it_manager(p: Provider) -> Agent:
+    return create(
+        p,
+        "it_manager",
+        tr(
+            "Prépare le matériel et les accès des nouveaux arrivants.",
+            "Prepares equipment and access for new joiners.",
+        ),
+        tr(
+            "Tu es responsable IT. Liste le matériel et les accès à préparer, avec les délais.",
+            "You are the IT manager. List the equipment and access to prepare, with the deadlines.",
+        ),
+        tools=[get_policy, get_employee_record],
     )
 
 
-def manager_magentic(f: Fournisseur) -> Agent:
-    return creer(
-        f,
-        "manager_magentic",
-        "Orchestrateur Magentic : planifie, délègue, suit l'avancement.",
-        "Tu coordonnes une équipe d'agents RH. Rédige tes plans et ta réponse finale en français.",
+def magentic_manager(p: Provider) -> Agent:
+    return create(
+        p,
+        "magentic_manager",
+        tr(
+            "Orchestrateur Magentic : planifie, délègue, suit l'avancement.",
+            "Magentic orchestrator: plans, delegates, tracks progress.",
+        ),
+        tr(
+            "Tu coordonnes une équipe d'agents RH. Rédige tes plans et ta réponse finale en français.",
+            "You coordinate a team of HR agents. Write your plans and final answer in English.",
+        ),
     )

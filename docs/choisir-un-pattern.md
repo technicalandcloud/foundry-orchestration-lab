@@ -1,5 +1,7 @@
 # Quel pattern pour quel besoin ?
 
+[🇬🇧 English](choosing-a-pattern.md) · 🇫🇷 Français
+
 La vraie question est toujours la même : **qui décide quel agent parle, et quand ?**
 
 ```

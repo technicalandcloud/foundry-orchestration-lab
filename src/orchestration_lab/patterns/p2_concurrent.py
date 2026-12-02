@@ -1,37 +1,43 @@
-"""2. Concurrent : plusieurs avis en parallèle, puis une synthèse.
+"""2. Concurrent: several opinions in parallel, then a synthesis.
 
-            ┌→ juriste ───────┐
-  demande ──┼→ manager_equipe ┼→ synthese
-            └→ bien_etre ─────┘
+            ┌→ legal_advisor ─────┐
+  request ──┼→ team_manager ──────┼→ synthesizer
+            └→ wellbeing_advisor ─┘
 
-Les trois experts ne se voient pas entre eux. L'agrégateur (ici un agent de
-synthèse) fusionne leurs avis.
+The three experts never see each other's work. The aggregator (here a
+synthesis agent) merges their opinions.
 """
 
 from agent_framework.orchestrations import ConcurrentBuilder
 
 from .. import agents as A
 
-NOM = "Concurrent"
-DESCRIPTION = "Trois experts en parallèle (juriste, manager, qualité de vie), puis une synthèse."
-TACHE = "Camille Martin (E1001) demande à passer à 3 jours de télétravail par semaine. Faut-il accepter ?"
+NAME = {"fr": "Concurrent", "en": "Concurrent"}
+DESCRIPTION = {
+    "fr": "Trois experts en parallèle (juriste, manager, qualité de vie), puis une synthèse.",
+    "en": "Three experts in parallel (legal, manager, wellbeing), then a synthesis.",
+}
+TASK = {
+    "fr": "Camille Martin (E1001) demande à passer à 3 jours de télétravail par semaine. Faut-il accepter ?",
+    "en": "Camille Martin (E1001) asks to move to 3 remote days per week. Should we accept?",
+}
 
 
-def construire(f):
-    agent_synthese = A.synthese(f)
+def build(p):
+    synthesizer = A.synthesizer(p)
 
-    async def synthetiser(resultats):
-        """Agrégateur : on donne les trois avis à l'agent de synthèse."""
-        demande = resultats[0].full_conversation[0].text
-        avis = "\n\n".join(f"## Avis de {r.executor_id}\n{r.agent_response.messages[-1].text}" for r in resultats)
-        reponse = await agent_synthese.run(f"Demande : {demande}\n\n{avis}")
-        return reponse.text
+    async def synthesize(results):
+        """Aggregator: hands the three opinions to the synthesis agent."""
+        request = results[0].full_conversation[0].text
+        opinions = "\n\n".join(f"## {r.executor_id}\n{r.agent_response.messages[-1].text}" for r in results)
+        answer = await synthesizer.run(f"{request}\n\n{opinions}")
+        return answer.text
 
     return (
         ConcurrentBuilder(
-            participants=[A.juriste(f), A.manager_equipe(f), A.bien_etre(f)],
+            participants=[A.legal_advisor(p), A.team_manager(p), A.wellbeing_advisor(p)],
             intermediate_output_from="all",
         )
-        .with_aggregator(synthetiser)
+        .with_aggregator(synthesize)
         .build()
     )

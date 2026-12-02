@@ -6,7 +6,7 @@ infra:
   provider: bicep
   path: infra
 hooks:
-  # Après « azd up » : écrit FOUNDRY_PROJECT_ENDPOINT et FOUNDRY_MODEL dans le .env du lab.
+  # After "azd up": writes FOUNDRY_PROJECT_ENDPOINT and FOUNDRY_MODEL to the lab's .env.
   postprovision:
     posix:
       shell: sh

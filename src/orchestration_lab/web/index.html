@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎼</text></svg>">
+<title>Multi-agent orchestration lab</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6573; --line: #e3e6eb;
+    --accent: #3b5bdb; --accent-soft: #edf1ff; --ok: #2b8a3e; --ok-soft: #ebfbee; --err: #c92a2a; --err-soft: #fff5f5;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #171a21; --text: #e6e8eb; --muted: #9aa3af; --line: #2a2f39;
+      --accent: #748ffc; --accent-soft: #1d2340; --ok: #69db7c; --ok-soft: #15291b; --err: #ff8787; --err-soft: #2d1717;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: grid; grid-template-rows: auto 1fr;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 12px 24px;
+    border-bottom: 1px solid var(--line); background: var(--card);
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  header .subtitle { color: var(--muted); font-size: 13px; flex: 1; }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .lang button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; padding: 4px 10px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .lang button:disabled { cursor: default; }
+  .app { display: grid; grid-template-columns: 320px minmax(0, 1fr) 360px; min-height: 0; }
+
+  /* ---- Left column ---------------------------------------------------------- */
+  aside {
+    border-right: 1px solid var(--line); background: var(--card); padding: 18px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+  .patterns { display: flex; flex-direction: column; gap: 6px; }
+  .pattern {
+    text-align: left; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit;
+    border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; grid-template-columns: 26px 1fr; gap: 2px 8px;
+  }
+  .pattern:hover { border-color: var(--accent); }
+  .pattern[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .pattern .num {
+    grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--line); font-size: 12px; font-weight: 650;
+  }
+  .pattern[aria-pressed="true"] .num { background: var(--accent); color: #fff; }
+  .pattern b { font-weight: 600; }
+  .pattern small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .providers { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .providers button {
+    border: 0; border-right: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px;
+    padding: 8px 0; cursor: pointer;
+  }
+  .providers button:last-child { border-right: 0; }
+  .providers button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  .help { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  textarea {
+    width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+    background: var(--bg); color: inherit; font: inherit; font-size: 14px;
+  }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; background: var(--bg); color: inherit; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+  .run {
+    border: 0; border-radius: 10px; padding: 12px; font: inherit; font-weight: 650; cursor: pointer;
+    background: var(--accent); color: #fff;
+  }
+  .run:disabled { opacity: .55; cursor: default; }
+
+  /* ---- Stage ---------------------------------------------------------------- */
+  main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  .stage-header { padding: 16px 28px 12px; border-bottom: 1px solid var(--line); }
+  .stage-header h2 { margin: 0 0 2px; font-size: 20px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .badge.running { background: var(--accent-soft); color: var(--accent); }
+  .badge.done { background: var(--ok-soft); color: var(--ok); }
+  .badge.failed { background: var(--err-soft); color: var(--err); }
+  .who { color: var(--muted); font-size: 13.5px; }
+
+  .tabs { display: flex; gap: 4px; margin: -4px 0 10px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+  .view[hidden] { display: none !important; }
+  .stage-header.comparing > :not(.tabs) { display: none; }
+
+  /* Pattern diagram: agents light up while they work. */
+  .diagram { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  .node {
+    border: 1.5px solid var(--line); border-radius: 99px; padding: 4px 12px; font-size: 13px; background: var(--card);
+    white-space: nowrap; transition: all .25s ease; display: flex; align-items: center; gap: 6px;
+  }
+  .node::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); opacity: .5; }
+  .node.fixed { color: var(--muted); font-style: italic; }
+  .node.fixed::before { display: none; }
+  .node.active { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); font-weight: 600; }
+  .node.active::before { opacity: 1; animation: pulse 1s ease-in-out infinite; }
+  .node.finished::before { opacity: 1; }
+  .arrow { color: var(--muted); font-size: 16px; }
+  @keyframes pulse { 50% { transform: scale(1.6); } }
+
+  .scroller { overflow-y: auto; padding: 22px 28px 40px; scroll-behavior: smooth; }
+  #feed { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 440px; }
+  .empty b { color: var(--text); }
+
+  .bubble { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 16px; max-width: 860px; }
+  .bubble .speaker { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .bubble .speaker b { color: var(--c); font-weight: 650; }
+  .bubble .speaker code { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .bubble.user { align-self: flex-end; border-left: 1px solid var(--line); border-right: 4px solid var(--accent); background: var(--accent-soft); }
+  .content > :first-child { margin-top: 0; } .content > :last-child { margin-bottom: 0; }
+  .content p { margin: 0 0 .6em; } .content ul, .content ol { margin: 0 0 .6em; padding-left: 1.3em; }
+  .content h4 { margin: .6em 0 .3em; font-size: 15px; }
+  .content code { font-family: var(--mono); font-size: 13px; background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+  .cursor::after { content: "▍"; color: var(--c); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .tool { margin: 6px 0; font-size: 13px; }
+  .tool summary { max-width: 100%; cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+  .tool summary::-webkit-details-marker { display: none; }
+  .tool summary .args { min-width: 0; color: var(--muted); max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool .result { margin: 6px 0 0 14px; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+
+  .event { align-self: center; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .event.handoff { color: var(--text); background: var(--card); border: 1px dashed var(--line); border-radius: 99px; padding: 4px 14px; }
+  .event .name { font-weight: 650; color: var(--c); }
+
+  .magentic { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); padding: 10px 14px; max-width: 860px; }
+  .magentic summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+  .magentic pre { margin: 8px 0 0; white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+
+  .columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .columns .bubble { max-width: none; }
+
+  .result-card { border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line)); background: var(--ok-soft); border-radius: var(--radius); padding: 14px 18px; max-width: 860px; }
+  .result-card h3 { margin: 0 0 8px; font-size: 14px; color: var(--ok); text-transform: uppercase; letter-spacing: .05em; }
+  .recap { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); font-size: 13px; color: var(--muted); }
+  .recap b { color: var(--text); font-weight: 600; }
+  .error { border: 1px solid var(--err); background: var(--err-soft); color: var(--err); border-radius: var(--radius); padding: 12px 16px; max-width: 860px; white-space: pre-wrap; }
+
+  /* ---- Teaching notes ---------------------------------------------------------- */
+  .note { align-self: stretch; max-width: 860px; display: flex; gap: 10px; font-size: 13.5px; line-height: 1.5;
+    color: var(--text); background: color-mix(in srgb, #f59f00 10%, var(--card)); border: 1px solid color-mix(in srgb, #f59f00 35%, var(--line));
+    border-radius: 10px; padding: 8px 12px; }
+  .note::before { content: "💡"; }
+  .note code { font-family: var(--mono); font-size: 12.5px; }
+  body.no-notes .note { display: none; }
+
+  .composer { border-top: 1px solid var(--line); background: var(--card); padding: 12px 28px; display: none; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .composer.visible { display: flex; }
+  .composer input { flex: 1; min-width: 240px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; background: var(--bg); color: inherit; }
+  .composer button { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer; background: var(--card); color: inherit; }
+  .composer button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .composer .suggestion { font-size: 13px; border-style: dashed; color: var(--muted); }
+  .composer .hint { width: 100%; font-size: 13px; color: var(--muted); }
+
+  /* ---- "Understand" panel ----------------------------------------------------- */
+  .understand { border-left: 1px solid var(--line); background: var(--card); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .understand > * { flex-shrink: 0; }
+  .understand h3 { margin: 0; font-size: 15px; }
+  .spectrum { position: relative; height: 34px; margin-top: 2px; }
+  .spectrum .bar { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, #2f9e44, #f59f00, #e03131); opacity: .75; }
+  .spectrum .marker { position: absolute; top: 2px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--card); border: 3px solid var(--text); transition: left .4s ease; }
+  .spectrum .ends { position: absolute; top: 20px; left: 0; right: 0; display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .facts { display: flex; flex-direction: column; gap: 10px; }
+  .facts div { font-size: 13.5px; line-height: 1.5; }
+  .facts b { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 1px; }
+  .gauges { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; align-items: center; }
+  .gauges span:nth-child(odd) { color: var(--muted); }
+  .dots { letter-spacing: 2px; color: var(--accent); }
+  .code summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+  .code pre { margin: 8px 0 0; padding: 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .code .path { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+  /* ---- "Compare" view -------------------------------------------------------- */
+  .compare { overflow-y: auto; padding: 22px 28px 40px; }
+  .compare h3 { margin: 0 0 4px; font-size: 16px; }
+  .compare p { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 26px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--bg); }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; }
+  tr.highlight td { background: var(--accent-soft); }
+
+  @media (max-width: 1250px) { .app { grid-template-columns: 300px minmax(0, 1fr); } .understand { display: none; } }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    .columns { grid-template-columns: 1fr; } header .subtitle { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title"></h1>
+  <span class="subtitle" data-i18n="subtitle"></span>
+  <div class="lang" role="group" aria-label="Language / Langue">
+    <button data-lang="fr" title="Français">FR</button>
+    <button data-lang="en" title="English">EN</button>
+  </div>
+</header>
+
+<div class="app">
+  <aside>
+    <section>
+      <div class="label" data-i18n="pattern"></div>
+      <div class="patterns" id="patterns"></div>
+    </section>
+    <section>
+      <div class="label" data-i18n="provider"></div>
+      <div class="providers" id="providers"></div>
+      <div class="help" id="provider-help"></div>
+    </section>
+    <section id="speed-block">
+      <div class="label" data-i18n="speed"></div>
+      <select id="speed">
+        <option value="0.1" data-i18n="fast"></option>
+        <option value="0.4" data-i18n="normal" selected></option>
+        <option value="1.2" data-i18n="slow"></option>
+      </select>
+    </section>
+    <section>
+      <div class="label" data-i18n="task"></div>
+      <textarea id="task" spellcheck="false"></textarea>
+    </section>
+    <label class="toggle"><input type="checkbox" id="notes" checked> <span data-i18n="notesToggle"></span></label>
+    <button class="run" id="run"></button>
+  </aside>
+
+  <main>
+    <div class="stage-header">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-view="view-run" data-i18n="tabRun"></button>
+        <button role="tab" aria-selected="false" data-view="view-compare" data-i18n="tabCompare"></button>
+      </div>
+      <h2><span id="stage-title">—</span> <span class="badge" id="status"></span></h2>
+      <div class="who" id="who-decides"></div>
+      <div class="diagram" id="diagram"></div>
+    </div>
+    <div class="scroller view" id="view-run">
+      <div id="feed"></div>
+    </div>
+    <div class="compare view" id="view-compare" hidden>
+      <h3 data-i18n="compareTitle"></h3>
+      <p data-i18n="compareIntro"></p>
+      <table id="patterns-table"></table>
+      <h3 data-i18n="runsTitle"></h3>
+      <p data-i18n="runsIntro"></p>
+      <table id="runs-table"></table>
+    </div>
+    <div class="composer" id="composer">
+      <div class="hint" data-i18n="composerHint"></div>
+      <input id="reply" autocomplete="off">
+      <button class="suggestion" id="suggestion"></button>
+      <button class="primary" id="send" data-i18n="send"></button>
+      <button id="finish" data-i18n="finish"></button>
+    </div>
+  </main>
+
+  <section class="understand">
+    <h3 data-i18n="understand"></h3>
+    <div class="spectrum"><div class="bar"></div><div class="marker" id="marker"></div>
+      <div class="ends"><span data-i18n="predictable"></span><span data-i18n="autonomous"></span></div></div>
+    <div class="facts" id="facts"></div>
+    <div class="gauges" id="gauges"></div>
+    <details class="code" open><summary data-i18n="codeTitle"></summary><pre id="code-source"></pre><div class="path" id="code-path"></div></details>
+  </section>
+</div>
+
+<script>
+"use strict";
+
+// ---- Interface texts ---------------------------------------------------------------
+const UI = {
+  fr: {
+    title: "Lab d'orchestration multi-agents", subtitle: "Assistant RH de Néolia (entreprise fictive) · Microsoft Agent Framework",
+    pattern: "Pattern", provider: "Fournisseur de modèle", speed: "Vitesse du mode démo", fast: "Rapide", normal: "Normale",
+    slow: "Lente (pour expliquer à l'oral)", task: "Tâche", notesToggle: "Commentaires pédagogiques dans le fil",
+    run: "Lancer", rerun: "Relancer", running: "En cours…", tabRun: "Exécution", tabCompare: "Comparer les 5 patterns",
+    ready: "prêt", connecting: "connexion…", inProgress: "en cours", yourTurn: "à vous", finished: "terminé", failed: "échec",
+    empty: "<p><b>Choisissez un pattern</b>, puis cliquez sur <b>Lancer</b>.</p><p>Le schéma ci-dessus s'allume au fil de l'exécution : vous voyez qui travaille, quels outils sont appelés et qui passe la main à qui.</p><p>Les encadrés 💡 expliquent chaque décision d'orchestration au moment où elle se produit.</p>",
+    compareTitle: "La seule vraie question : qui décide quel agent parle, et quand ?",
+    compareIntro: "Du plus prévisible au plus autonome. Cliquez sur une ligne pour ouvrir ce pattern.",
+    runsTitle: "Vos exécutions",
+    runsIntro: "Lancez plusieurs patterns, puis comparez ce qu'ils ont réellement fait. En mode démo les textes sont écrits d'avance, mais l'orchestration, elle, est réelle.",
+    noRuns: "Aucune exécution pour l'instant.",
+    composerHint: "L'agent attend votre réponse. Une réponse vide termine la conversation.",
+    replyPlaceholder: "Votre message à l'agent…", suggestion: "Et combien de RTT me reste-t-il ?", send: "Envoyer", finish: "Terminer",
+    understand: "Comprendre ce pattern", predictable: "Prévisible, peu coûteux", autonomous: "Autonome, coûteux",
+    codeTitle: "Le code de ce pattern", you: "Vous", waitingResult: "en attente du résultat…", tool: "outil",
+    finalResult: "Résultat final", speakingOrder: "Ordre de parole :", tools: "Outils :", handoffs: "Transferts :",
+    inParallel: "en parallèle : ", thenSynthesis: ", puis Synthèse", errorPrefix: "Erreur : ",
+    connectionLost: "connexion au serveur perdue. Le serveur tourne-t-il toujours ?",
+    roundLabel: (n, a) => `tour ${n} · la parole est à ${a}`, delegates: (a) => `le manager délègue · la parole est à ${a}`,
+    handoffLabel: "transfert", magenticManager: "Manager Magentic",
+    factLabels: ["Qui décide qui parle ?", "L'analogie", "Quand l'utiliser", "Le piège", "Le garde-fou dans ce lab", "Ce que chaque agent voit"],
+    gauges: ["Prévisibilité", "Coût en tokens", "Agents actifs"],
+    patternHeaders: ["Pattern", "Qui décide", "Agents actifs", "Contexte partagé", "Prévisibilité", "Coût", "Risque principal"],
+    runHeaders: ["#", "Pattern", "Fournisseur", "Durée", "Interventions d'agents", "Agents différents", "Appels d'outils", "Décisions d'orchestration", "Qui a décidé"],
+    seconds: "s",
+  },
+  en: {
+    title: "Multi-agent orchestration lab", subtitle: "HR assistant for Néolia (fictional company) · Microsoft Agent Framework",
+    pattern: "Pattern", provider: "Model provider", speed: "Demo speed", fast: "Fast", normal: "Normal",
+    slow: "Slow (to explain out loud)", task: "Task", notesToggle: "Teaching notes in the feed",
+    run: "Run", rerun: "Run again", running: "Running…", tabRun: "Run", tabCompare: "Compare the 5 patterns",
+    ready: "ready", connecting: "connecting…", inProgress: "running", yourTurn: "your turn", finished: "finished", failed: "failed",
+    empty: "<p><b>Pick a pattern</b>, then click <b>Run</b>.</p><p>The diagram above lights up as the run goes: you see who is working, which tools are called and who hands off to whom.</p><p>The 💡 notes explain each orchestration decision as it happens.</p>",
+    compareTitle: "The only real question: who decides which agent speaks, and when?",
+    compareIntro: "From the most predictable to the most autonomous. Click a row to open that pattern.",
+    runsTitle: "Your runs",
+    runsIntro: "Run several patterns, then compare what they actually did. In demo mode the texts are written in advance, but the orchestration is real.",
+    noRuns: "No runs yet.",
+    composerHint: "The agent is waiting for your reply. An empty reply ends the conversation.",
+    replyPlaceholder: "Your message to the agent…", suggestion: "And how many RTT days do I have left?", send: "Send", finish: "Finish",
+    understand: "Understand this pattern", predictable: "Predictable, cheap", autonomous: "Autonomous, costly",
+    codeTitle: "This pattern's code", you: "You", waitingResult: "waiting for the result…", tool: "tool",
+    finalResult: "Final result", speakingOrder: "Speaking order:", tools: "Tools:", handoffs: "Handoffs:",
+    inParallel: "in parallel: ", thenSynthesis: ", then Synthesis", errorPrefix: "Error: ",
+    connectionLost: "lost the connection to the server. Is it still running?",
+    roundLabel: (n, a) => `round ${n} · next speaker is ${a}`, delegates: (a) => `the manager delegates · next speaker is ${a}`,
+    handoffLabel: "handoff", magenticManager: "Magentic manager",
+    factLabels: ["Who decides who speaks?", "The analogy", "When to use it", "The trap", "The guardrail in this lab", "What each agent sees"],
+    gauges: ["Predictability", "Token cost", "Active agents"],
+    patternHeaders: ["Pattern", "Who decides", "Active agents", "Shared context", "Predictability", "Cost", "Main risk"],
+    runHeaders: ["#", "Pattern", "Provider", "Duration", "Agent turns", "Distinct agents", "Tool calls", "Orchestration decisions", "Who decided"],
+    seconds: "s",
+  },
+};
+
+// Agent display names. The technical id (as in the code) is shown next to them.
+const NAMES = {
+  fr: {
+    hr_analyst: "Analyste RH", writer: "Rédacteur", compliance_reviewer: "Relecteur conformité",
+    legal_advisor: "Juriste", team_manager: "Manager d'équipe", wellbeing_advisor: "Référent qualité de vie", synthesizer: "Synthèse",
+    job_ad_writer: "Rédacteur d'offre", inclusion_reviewer: "Relecteur inclusif",
+    reception: "Accueil RH", leave: "Service congés", payroll: "Paie", it_support: "Support IT",
+    it_manager: "Responsable IT", magentic_manager: "Manager Magentic", "@request": "demande", "@orchestrator": "orchestrateur",
+  },
+  en: {
+    hr_analyst: "HR analyst", writer: "Writer", compliance_reviewer: "Compliance reviewer",
+    legal_advisor: "Legal advisor", team_manager: "Team manager", wellbeing_advisor: "Wellbeing advisor", synthesizer: "Synthesis",
+    job_ad_writer: "Job ad writer", inclusion_reviewer: "Inclusion reviewer",
+    reception: "HR front desk", leave: "Leave desk", payroll: "Payroll", it_support: "IT support",
+    it_manager: "IT manager", magentic_manager: "Magentic manager", "@request": "request", "@orchestrator": "orchestrator",
+  },
+};
+
+const PROVIDER_HELP = {
+  fr: {
+    demo: "Hors ligne, sans clé, 0 €. Réponses écrites d'avance ; l'orchestration et les outils sont réels.",
+    github: "GitHub Models, gratuit avec quota. Il faut GITHUB_TOKEN dans le .env.",
+    ollama: "Modèle local avec Ollama, 0 €. Il faut un modèle qui gère les outils.",
+    foundry: "Microsoft Foundry, quelques centimes par exécution. Il faut « azd up » et « az login ».",
+  },
+  en: {
+    demo: "Offline, no key, free. Answers are written in advance; the orchestration and tools are real.",
+    github: "GitHub Models, free with a quota. Needs GITHUB_TOKEN in .env.",
+    ollama: "Local model with Ollama, free. Needs a model that supports tool calling.",
+    foundry: "Microsoft Foundry, a few cents per run. Needs 'azd up' and 'az login'.",
+  },
+};
+
+// Diagram of each pattern.
+const DIAGRAMS = {
+  "sequential": [["hr_analyst"], "→", ["writer"], "→", ["compliance_reviewer"]],
+  "concurrent": [["@request"], "→", ["legal_advisor", "team_manager", "wellbeing_advisor"], "→", ["synthesizer"]],
+  "group-chat": [["@orchestrator"], "→", ["job_ad_writer"], "⇄", ["inclusion_reviewer"]],
+  "handoff": [["reception"], "→", ["leave", "payroll", "it_support"]],
+  "magentic": [["magentic_manager"], "⇄", ["hr_analyst", "it_manager", "writer"]],
+};
+const SEQUENCE = ["hr_analyst", "writer", "compliance_reviewer"];
+const EXPERTS = ["legal_advisor", "team_manager", "wellbeing_advisor"];
+
+// Teaching sheet of each pattern (mirrors docs/choosing-a-pattern.md).
+const POSITION = { "sequential": 0.04, "concurrent": 0.27, "group-chat": 0.5, "handoff": 0.73, "magentic": 0.96 };
+const SCORES = { // [predictability, cost] out of 5
+  "sequential": [5, 1], "concurrent": [4, 2], "group-chat": [3, 4], "handoff": [2, 2], "magentic": [1, 5],
+};
+const TEACHING = {
+  fr: {
+    "sequential": {
+      who: "Qui décide qui parle ? Le développeur, à l'avance : l'ordre est fixe.",
+      decider: "Le développeur", analogy: "Une chaîne de montage : chaque poste ajoute sa pièce, toujours dans le même ordre.",
+      when: "Les étapes sont connues à l'avance et toujours dans le même ordre.",
+      trap: "Une erreur au début se propage jusqu'au bout de la chaîne.", guardrail: "Un relecteur conformité en fin de chaîne.",
+      context: "Toute la chaîne : chaque agent lit tout ce qui précède.", active: "Un à la fois",
+      intro: "Ici, <b>aucun modèle ne décide de l'ordre</b> : il est écrit dans le code (<code>SequentialBuilder</code>). Chaque agent reçoit toute la conversation précédente et y ajoute sa contribution.",
+      end: "Le dernier maillon a parlé : le workflow s'arrête là, sans qu'aucun modèle ait eu à décider de la suite.",
+      decisions: () => "aucune (ordre écrit dans le code)",
+    },
+    "concurrent": {
+      who: "Qui décide ? Personne : les experts travaillent en parallèle, puis une synthèse fusionne leurs avis.",
+      decider: "Personne : on agrège", analogy: "Trois experts consultés séparément, puis quelqu'un fait la synthèse de leurs avis.",
+      when: "Vous voulez plusieurs avis indépendants sur la même question, vite.",
+      trap: "Les avis peuvent se contredire : il faut savoir les fusionner.", guardrail: "Un agent de synthèse qui arbitre.",
+      context: "Aucun : les experts ne voient pas les avis des autres.", active: "Tous en même temps",
+      intro: "Les trois experts reçoivent <b>la même demande au même moment</b> et travaillent en parallèle, chacun dans sa colonne. Ils ne voient pas les avis des autres : c'est voulu, pour obtenir des avis vraiment indépendants.",
+      end: "Les trois avis sont arrivés. L'<b>agrégateur</b> (la fonction <code>synthesize</code>) les transmet à l'agent de synthèse, qui les fusionne en une recommandation.",
+      decisions: () => "aucune (tous en parallèle)",
+    },
+    "group-chat": {
+      who: "Qui décide qui parle ? Un orchestrateur central, tour par tour, jusqu'à « APPROUVÉ ».",
+      decider: "Un orchestrateur central", analogy: "Une réunion avec un animateur qui donne la parole, et où tout le monde entend tout.",
+      when: "Un texte à faire critiquer et améliorer en plusieurs allers-retours (maker-checker).",
+      trap: "Tourner en rond sans critère d'arrêt clair.", guardrail: "Arrêt dès que le relecteur commence par « APPROUVÉ », 6 tours maximum.",
+      context: "Partagé : tout le monde voit toute la conversation.", active: "Un à la fois",
+      intro: "Un <b>orchestrateur central</b> distribue la parole à chaque tour (ici, une alternance simple écrite dans <code>pick_next_speaker</code>) et vérifie après chaque tour si la condition d'arrêt est atteinte.",
+      relaunch: "Le relecteur n'a pas commencé sa réponse par « APPROUVÉ » : la condition d'arrêt <code>is_approved()</code> renvoie <code>False</code>, donc l'orchestrateur relance un tour. Le rédacteur voit toute la critique et corrige.",
+      end: "Le relecteur a commencé par « APPROUVÉ » : <code>is_approved()</code> renvoie <code>True</code> et l'orchestrateur arrête la conversation. Le livrable est la dernière version du rédacteur.",
+      decisions: (n) => `${n} tours distribués`,
+    },
+    "handoff": {
+      who: "Qui décide ? L'agent actif lui-même : il transfère la conversation au bon spécialiste.",
+      decider: "L'agent actif lui-même", analogy: "Un standard téléphonique : on vous transfère au bon service, qui vous garde en ligne.",
+      when: "On ne sait pas à l'avance quel spécialiste sera nécessaire.",
+      trap: "Un mauvais routage, ou des agents qui se renvoient la balle.", guardrail: "Chaque spécialiste peut renvoyer à l'accueil.",
+      context: "La conversation suit l'agent qui a la main.", active: "Un à la fois",
+      intro: "Il n'y a <b>pas de chef d'orchestre</b>. Le framework donne à chaque agent des outils <code>handoff_to_…</code>, et c'est <b>le modèle</b> qui choisit de les appeler pour passer la main.",
+      handoff: (s, c, cid) => `Personne n'a imposé ce transfert : c'est ${s} qui a lu la demande et choisi d'appeler l'outil <code>handoff_to_${cid}</code>. Avec un autre message, il aurait pu choisir la paie ou le support IT.`,
+      waiting: "Le service congés <b>garde la main</b> : si vous répondez, votre message lui revient directement, sans repasser par l'accueil. C'est la différence avec un group chat, où un animateur redistribuerait la parole.",
+      decisions: (n) => `${n} transfert(s) choisi(s) par un agent`,
+    },
+    "magentic": {
+      who: "Qui décide ? Un manager qui planifie, délègue, suit la progression et replanifie si besoin.",
+      decider: "Un manager qui planifie", analogy: "Un chef de projet qui fait un plan, délègue, suit l'avancement et replanifie si ça bloque.",
+      when: "La tâche est ouverte : on ne connaît même pas les étapes à l'avance.",
+      trap: "Dérive, coût élevé et débogage difficile.", guardrail: "10 tours maximum, replanification après 2 tours sans progrès.",
+      context: "Partagé, plus les registres du manager.", active: "Un à la fois",
+      intro: "Le <b>manager ne travaille pas lui-même</b> : il fait un plan, choisit à chaque tour qui agit et avec quelle consigne, et vérifie si la tâche est finie. Ouvrez ses encadrés pour voir son raisonnement.",
+      plan: "Avant de faire travailler qui que ce soit, le manager remplit son <b>registre de tâche</b> : les faits connus, ce qu'il faut vérifier, et un plan.",
+      ledger: "À chaque tour, le manager met à jour son <b>registre de progression</b> : la demande est-elle satisfaite ? tourne-t-on en rond ? qui parle ensuite, avec quelle consigne ? Ouvrez l'encadré pour lire ses réponses.",
+      replanned: "Le manager a constaté qu'on ne progressait plus : il <b>refait son plan</b>. C'est ce qui rend Magentic puissant, et difficile à prévoir.",
+      delegates: (a) => `Le manager confie la suite à ${a}, avec une consigne précise. Les agents ne se parlent pas directement : tout passe par le manager.`,
+      end: "Le registre de progression indique que la demande est satisfaite : le manager rédige lui-même la réponse finale à partir du travail des agents.",
+      decisions: (n) => `${n} décisions du manager`,
+    },
+    step: (i, n, a) => `Étape ${i}/${n} : le code passe la main à ${a}. Personne ne l'a choisi pendant l'exécution, l'ordre était écrit d'avance. Il reçoit tout ce qu'ont écrit les agents précédents.`,
+    toolNote: (a, name) => `${a} appelle l'outil <code>${name}</code>. Un outil est une fonction Python du lab : c'est le modèle qui décide de l'appeler et avec quels arguments, le framework l'exécute et lui renvoie le résultat. Cliquez sur un outil pour voir ce qu'il a renvoyé.`,
+  },
+  en: {
+    "sequential": {
+      who: "Who decides who speaks? The developer, in advance: the order is fixed.",
+      decider: "The developer", analogy: "An assembly line: each station adds its part, always in the same order.",
+      when: "The steps are known in advance and always come in the same order.",
+      trap: "An early mistake travels all the way down the line.", guardrail: "A compliance reviewer at the end of the line.",
+      context: "The whole chain: each agent reads everything before it.", active: "One at a time",
+      intro: "Here, <b>no model decides the order</b>: it is written in the code (<code>SequentialBuilder</code>). Each agent receives the whole conversation so far and adds its contribution.",
+      end: "The last link has spoken: the workflow stops there, without any model having to decide what comes next.",
+      decisions: () => "none (order written in the code)",
+    },
+    "concurrent": {
+      who: "Who decides? Nobody: the experts work in parallel, then a synthesis merges their opinions.",
+      decider: "Nobody: we aggregate", analogy: "Three experts consulted separately, then someone summarises their opinions.",
+      when: "You want several independent opinions on the same question, fast.",
+      trap: "Opinions may contradict each other: you need a way to merge them.", guardrail: "A synthesis agent that arbitrates.",
+      context: "None: the experts don't see each other's opinions.", active: "All at once",
+      intro: "The three experts receive <b>the same request at the same time</b> and work in parallel, each in its own column. They don't see each other's opinions: that's on purpose, to get truly independent views.",
+      end: "All three opinions are in. The <b>aggregator</b> (the <code>synthesize</code> function) hands them to the synthesis agent, which merges them into one recommendation.",
+      decisions: () => "none (all in parallel)",
+    },
+    "group-chat": {
+      who: "Who decides who speaks? A central orchestrator, round by round, until 'APPROVED'.",
+      decider: "A central orchestrator", analogy: "A meeting with a chair who gives the floor, where everyone hears everything.",
+      when: "A text to be critiqued and improved over several rounds (maker-checker).",
+      trap: "Going round in circles without a clear stop criterion.", guardrail: "Stops as soon as the reviewer starts with 'APPROVED', 6 rounds maximum.",
+      context: "Shared: everyone sees the whole conversation.", active: "One at a time",
+      intro: "A <b>central orchestrator</b> gives the floor on every round (here, a simple alternation written in <code>pick_next_speaker</code>) and checks after each round whether the stop condition is met.",
+      relaunch: "The reviewer did not start with 'APPROVED': the stop condition <code>is_approved()</code> returns <code>False</code>, so the orchestrator starts another round. The writer sees the full critique and revises.",
+      end: "The reviewer started with 'APPROVED': <code>is_approved()</code> returns <code>True</code> and the orchestrator ends the conversation. The deliverable is the writer's latest version.",
+      decisions: (n) => `${n} rounds assigned`,
+    },
+    "handoff": {
+      who: "Who decides? The active agent itself: it hands the conversation to the right specialist.",
+      decider: "The active agent itself", analogy: "A switchboard: you're put through to the right desk, which keeps you on the line.",
+      when: "You don't know in advance which specialist will be needed.",
+      trap: "Wrong routing, or agents passing the buck.", guardrail: "Each specialist can send the request back to the front desk.",
+      context: "The conversation follows whichever agent has control.", active: "One at a time",
+      intro: "There is <b>no conductor</b>. The framework gives each agent <code>handoff_to_…</code> tools, and <b>the model</b> chooses to call them to hand off.",
+      handoff: (s, c, cid) => `Nobody forced this handoff: ${s} read the request and chose to call the <code>handoff_to_${cid}</code> tool. With a different message, it could have picked payroll or IT support.`,
+      waiting: "The leave desk <b>keeps control</b>: if you reply, your message goes straight to it, without going back through the front desk. That's the difference with a group chat, where a chair would give the floor again.",
+      decisions: (n) => `${n} handoff(s) chosen by an agent`,
+    },
+    "magentic": {
+      who: "Who decides? A manager who plans, delegates, tracks progress and re-plans when needed.",
+      decider: "A planning manager", analogy: "A project lead who makes a plan, delegates, tracks progress and re-plans when things get stuck.",
+      when: "The task is open-ended: you don't even know the steps in advance.",
+      trap: "Drift, high cost and hard debugging.", guardrail: "10 rounds maximum, re-plans after 2 rounds without progress.",
+      context: "Shared, plus the manager's ledgers.", active: "One at a time",
+      intro: "The <b>manager does not do the work itself</b>: it makes a plan, picks who acts on each round and with which instruction, and checks whether the task is done. Open its panels to see its reasoning.",
+      plan: "Before anyone does any work, the manager fills in its <b>task ledger</b>: the known facts, what to look up, and a plan.",
+      ledger: "On every round, the manager updates its <b>progress ledger</b>: is the request satisfied? are we looping? who speaks next, with which instruction? Open the panel to read its answers.",
+      replanned: "The manager noticed progress had stalled: it <b>re-plans</b>. That's what makes Magentic powerful, and hard to predict.",
+      delegates: (a) => `The manager hands the next step to ${a}, with a precise instruction. Agents never talk to each other directly: everything goes through the manager.`,
+      end: "The progress ledger says the request is satisfied: the manager writes the final answer itself from the agents' work.",
+      decisions: (n) => `${n} manager decisions`,
+    },
+    step: (i, n, a) => `Step ${i}/${n}: the code hands over to ${a}. Nobody chose it during the run, the order was written in advance. It receives everything the previous agents wrote.`,
+    toolNote: (a, name) => `${a} calls the <code>${name}</code> tool. A tool is a Python function in the lab: the model decides to call it and with which arguments, the framework runs it and sends the result back. Click a tool to see what it returned.`,
+  },
+};
+
+// ---- State -----------------------------------------------------------------------
+const PALETTE = ["#1c7ed6", "#ae3ec9", "#2f9e44", "#e8590c", "#0c8599", "#d6336c", "#5f3dc4", "#868e96"];
+const colours = {};
+let lang = "en", config, pattern, provider, ws, running = false;
+let last = null;           // last block in the feed: { type, agent, el }
+let columns = null;        // concurrent pattern: one column per expert
+const openTools = {};      // agent → tools still waiting for their result
+let shown = new Set();     // notes already shown during this run
+let metrics = null;        // what the current run does, for the comparison
+const runs = [];           // this session's runs
+let runPattern = null;     // pattern of the run in progress (the user may browse others meanwhile)
+
+const $ = (id) => document.getElementById(id);
+const ui = (key) => UI[lang][key];
+const teach = () => TEACHING[lang];
+const name = (agent) => (agent === "you" ? ui("you") : NAMES[lang][agent] || agent);
+const patternInfo = (key) => config.patterns.find((x) => x.key === key);
+function colour(agent) {
+  if (agent === "you") return "var(--accent)";
+  if (!(agent in colours)) colours[agent] = PALETTE[Object.keys(colours).length % PALETTE.length];
+  return colours[agent];
+}
+
+// ---- Small Markdown renderer (headings, lists, bold, code) --------------------------
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function inline(s) {
+  return escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+}
+function markdown(text) {
+  const html = []; let list = null;
+  const close = () => { if (list) { html.push(`</${list}>`); list = null; } };
+  for (const line of text.split("\n")) {
+    let m;
+    if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) { close(); html.push(`<h4>${inline(m[1])}</h4>`); }
+    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); html.push("<ul>"); list = "ul"; } html.push(`<li>${inline(m[1])}</li>`); }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); html.push("<ol>"); list = "ol"; } html.push(`<li>${inline(m[1])}</li>`); }
+    else if (!line.trim()) { close(); }
+    else { close(); html.push(`<p>${inline(line)}</p>`); }
+  }
+  close();
+  return html.join("");
+}
+
+// ---- Language ------------------------------------------------------------------------
+function setLanguage(newLang) {
+  if (running) return;
+  const previousTask = pattern && patternInfo(pattern)?.task[lang];
+  lang = newLang;
+  try { localStorage.setItem("lab-lang", lang); } catch (e) { /* storage unavailable */ }
+  document.documentElement.lang = lang;
+  document.title = ui("title");
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = ui(el.dataset.i18n)));
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  $("reply").placeholder = ui("replyPlaceholder");
+  $("suggestion").textContent = ui("suggestion");
+  $("run").textContent = runs.length ? ui("rerun") : ui("run");
+  if (!config) return;
+  renderPatternList();
+  renderPatternsTable();
+  renderRuns();
+  selectProvider(provider);
+  // Keep a task the user typed; otherwise switch to the default task in the new language.
+  const typed = $("task").value.trim();
+  const keepTask = !!typed && previousTask !== undefined && typed !== previousTask.trim();
+  selectPattern(pattern, keepTask);
+  if (!$("feed").children.length || $("feed").querySelector(".empty")) showEmpty();
+  if (!running) status(ui("ready"));
+}
+function showEmpty() { $("feed").innerHTML = `<div class="empty">${ui("empty")}</div>`; }
+
+// ---- Left panel ------------------------------------------------------------------------
+async function init() {
+  config = await (await fetch("/api/config")).json();
+  config.providers.forEach((p) => {
+    const b = document.createElement("button");
+    b.textContent = p; b.dataset.key = p; b.onclick = () => selectProvider(p);
+    $("providers").append(b);
+  });
+  provider = config.providers.includes(config.default_provider) ? config.default_provider : "demo";
+  pattern = config.patterns[0].key;
+  let saved = null;
+  try { saved = localStorage.getItem("lab-lang"); } catch (e) { /* storage unavailable */ }
+  const browser = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+  setLanguage(config.languages.includes(saved) ? saved : browser);
+  showEmpty();
+}
+
+function renderPatternList() {
+  $("patterns").innerHTML = "";
+  config.patterns.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.className = "pattern"; b.dataset.key = p.key; b.disabled = running;
+    b.innerHTML = `<span class="num">${i + 1}</span><b>${escapeHtml(p.name[lang])}</b><small>${escapeHtml(p.description[lang])}</small>`;
+    b.onclick = () => selectPattern(p.key);
+    $("patterns").append(b);
+  });
+}
+
+function selectPattern(key, keepTask = false) {
+  if (running) return;
+  pattern = key;
+  const p = patternInfo(key);
+  document.querySelectorAll(".pattern").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === key));
+  if (!keepTask) $("task").value = p.task[lang];
+  $("stage-title").textContent = p.name[lang];
+  $("who-decides").textContent = teach()[key].who;
+  drawDiagram(key);
+  fillFacts(key);
+  document.querySelectorAll("#patterns-table tr[data-key]").forEach((tr) => tr.classList.toggle("highlight", tr.dataset.key === key));
+}
+
+function selectProvider(p) {
+  if (running) return;
+  provider = p;
+  document.querySelectorAll(".providers button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === p));
+  $("provider-help").textContent = PROVIDER_HELP[lang][p] || "";
+  $("speed-block").hidden = p !== "demo";
+}
+
+const dots = (n) => "●".repeat(n) + "○".repeat(5 - n);
+function fillFacts(key) {
+  const d = teach()[key], p = patternInfo(key), [predictable, cost] = SCORES[key];
+  $("marker").style.left = (POSITION[key] * 100) + "%";
+  const labels = ui("factLabels");
+  $("facts").innerHTML = [d.decider, d.analogy, d.when, d.trap, d.guardrail, d.context]
+    .map((v, i) => `<div><b>${labels[i]}</b>${escapeHtml(v)}</div>`).join("");
+  const g = ui("gauges");
+  $("gauges").innerHTML = `<span>${g[0]}</span><span class="dots">${dots(predictable)}</span>
+    <span>${g[1]}</span><span class="dots">${dots(cost)}</span><span>${g[2]}</span><span>${d.active}</span>`;
+  $("code-source").textContent = p.code;
+  $("code-path").textContent = p.file;
+}
+
+function renderPatternsTable() {
+  const rows = config.patterns.map((p, i) => {
+    const d = teach()[p.key], [predictable, cost] = SCORES[p.key];
+    return `<tr data-key="${p.key}" style="cursor:pointer"><td><b>${i + 1}. ${escapeHtml(p.name[lang])}</b></td><td>${escapeHtml(d.decider)}</td>
+      <td>${escapeHtml(d.active)}</td><td>${escapeHtml(d.context)}</td>
+      <td class="dots">${dots(predictable)}</td><td class="dots">${dots(cost)}</td><td>${escapeHtml(d.trap)}</td></tr>`;
+  });
+  $("patterns-table").innerHTML = `<tr>${ui("patternHeaders").map((h) => `<th>${h}</th>`).join("")}</tr>` + rows.join("");
+  $("patterns-table").querySelectorAll("tr[data-key]").forEach((tr) => {
+    tr.onclick = () => { if (!running) { selectPattern(tr.dataset.key); showView("view-run"); } };
+  });
+}
+
+function renderRuns() {
+  if (!runs.length) { $("runs-table").innerHTML = `<tr><td style="color:var(--muted)">${ui("noRuns")}</td></tr>`; return; }
+  $("runs-table").innerHTML = `<tr>${ui("runHeaders").map((h) => `<th>${h}</th>`).join("")}</tr>` +
+    runs.map((r, i) => `<tr><td class="num">${i + 1}</td><td><b>${escapeHtml(patternInfo(r.key).name[lang])}</b></td><td>${r.provider}</td>
+      <td class="num">${r.duration.toFixed(1)} ${ui("seconds")}</td><td class="num">${r.turns}</td><td class="num">${r.agents}</td>
+      <td class="num">${r.tools}</td><td>${escapeHtml(TEACHING[lang][r.key].decisions(r.decisions))}</td>
+      <td>${escapeHtml(TEACHING[lang][r.key].decider)}</td></tr>`).join("");
+}
+
+function showView(id) {
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === id));
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
+  $("composer").style.visibility = id === "view-run" ? "" : "hidden";
+  document.querySelector(".stage-header").classList.toggle("comparing", id === "view-compare");
+}
+
+function drawDiagram(key) {
+  const zone = $("diagram"); zone.innerHTML = "";
+  for (const k in colours) delete colours[k];  // colours assigned per pattern: always distinct
+  for (const step of DIAGRAMS[key] || []) {
+    if (typeof step === "string") {
+      const s = document.createElement("span"); s.className = "arrow"; s.textContent = step; zone.append(s); continue;
+    }
+    const stack = document.createElement("div"); stack.className = "stack";
+    for (const agent of step) {
+      const n = document.createElement("div");
+      n.className = "node" + (agent.startsWith("@") ? " fixed" : "");
+      n.dataset.agent = agent; n.textContent = name(agent);
+      if (!agent.startsWith("@")) n.style.setProperty("--c", colour(agent));
+      stack.append(n);
+    }
+    zone.append(stack);
+  }
+}
+
+function lightUp(agent) {
+  const parallel = runPattern === "concurrent";
+  document.querySelectorAll(".node").forEach((n) => {
+    if (n.dataset.agent === agent) { n.classList.add("active"); n.classList.remove("finished"); }
+    else if (!parallel && n.classList.contains("active")) { n.classList.remove("active"); n.classList.add("finished"); }
+  });
+}
+function dimAll() { document.querySelectorAll(".node.active").forEach((n) => { n.classList.remove("active"); n.classList.add("finished"); }); }
+function finishNode(agent) {
+  document.querySelectorAll(`.node[data-agent="${agent}"]`).forEach((n) => { n.classList.remove("active"); n.classList.add("finished"); });
+}
+
+// ---- Feed ------------------------------------------------------------------------------
+function status(text, cls) { const s = $("status"); s.textContent = text; s.className = "badge " + (cls || ""); }
+function scrollDown() { const v = $("view-run"); v.scrollTop = v.scrollHeight; }
+function append(el) { $("feed").append(el); scrollDown(); return el; }
+function makeBubble(agent) {
+  const b = document.createElement("div");
+  b.className = "bubble"; b.style.setProperty("--c", colour(agent));
+  b.innerHTML = `<div class="speaker"><b>${escapeHtml(name(agent))}</b>${agent === "you" ? "" : `<code>${escapeHtml(agent)}</code>`}</div><div class="body"></div>`;
+  b._text = ""; b._content = null;
+  return b;
+}
+function userBubble(text) {
+  const u = makeBubble("you"); u.classList.add("user");
+  u.querySelector(".body").innerHTML = `<div class="content">${markdown(text)}</div>`;
+  return u;
+}
+// Where to write for this agent: its column (concurrent), or its last bubble if it is still speaking.
+function bubbleFor(agent) {
+  if (columns && columns[agent]) return columns[agent];
+  if (last && last.type === "bubble" && last.agent === agent) return last.el;
+  const b = append(makeBubble(agent));
+  last = { type: "bubble", agent, el: b };
+  return b;
+}
+function write(agent, text) {
+  const b = bubbleFor(agent);
+  if (!b._content) {
+    b._content = document.createElement("div"); b._content.className = "content cursor";
+    b.querySelector(".body").append(b._content); b._text = "";
+  }
+  b._text += text;
+  b._content.innerHTML = markdown(b._text);
+  scrollDown();
+}
+function closeText(b) { if (b && b._content) { b._content.classList.remove("cursor"); b._content = null; } }
+function closeAllTexts() { document.querySelectorAll(".bubble").forEach(closeText); }
+function eventLine(html, cls) {
+  if (last?.el) closeText(last.el);
+  const e = document.createElement("div"); e.className = "event " + (cls || ""); e.innerHTML = html;
+  last = { type: "event", el: e };
+  return append(e);
+}
+// 💡 note: explains the orchestration decision that just happened.
+function note(html, onceKey) {
+  if (onceKey) { if (shown.has(onceKey)) return; shown.add(onceKey); }
+  if (last?.el) closeText(last.el);
+  const c = document.createElement("div"); c.className = "note"; c.innerHTML = `<span>${html}</span>`;
+  last = { type: "note", el: c };
+  return append(c);
+}
+const agentTag = (a) => `<span class="name" style="--c:${colour(a)}">${escapeHtml(name(a))}</span>`;
+
+function handle(ev) {
+  const T = teach(), P = T[runPattern];
+  switch (ev.type) {
+    case "start":
+      status(`${ui("inProgress")} · ${ev.provider}`, "running");
+      note(P.intro);
+      if (columns) { append(columns._grid); last = { type: "columns", el: columns._grid }; }
+      break;
+    case "agent":
+      lightUp(ev.agent);
+      if (metrics) { metrics.turns++; metrics.agents.add(ev.agent); }
+      if (runPattern === "sequential") {
+        const i = SEQUENCE.indexOf(ev.agent);
+        if (i > 0) note(T.step(i + 1, SEQUENCE.length, agentTag(ev.agent)), "seq" + i);
+      }
+      break;
+    case "round":
+      lightUp(ev.agent);
+      if (metrics) metrics.decisions++;
+      if (runPattern === "group-chat" && ev.round > 0 && ev.agent === "job_ad_writer") note(P.relaunch, "relaunch" + ev.round);
+      if (runPattern === "magentic") note(P.delegates(agentTag(ev.agent)), "delegates");
+      eventLine(runPattern === "magentic" ? ui("delegates")(agentTag(ev.agent)) : ui("roundLabel")(ev.round + 1, agentTag(ev.agent)));
+      break;
+    case "text":
+      lightUp(ev.agent);
+      write(ev.agent, ev.text);
+      break;
+    case "tool": {
+      lightUp(ev.agent);
+      if (metrics) metrics.tools++;
+      note(T.toolNote(agentTag(ev.agent), escapeHtml(ev.name || "")), "tool");
+      const b = bubbleFor(ev.agent); closeText(b);
+      const d = document.createElement("details"); d.className = "tool";
+      d.innerHTML = `<summary>🔧 ${escapeHtml(ev.name || ui("tool"))}<span class="args">(${escapeHtml(ev.arguments || "")})</span></summary><div class="result">${ui("waitingResult")}</div>`;
+      b.querySelector(".body").append(d);
+      (openTools[ev.agent] ||= []).push(d);
+      break;
+    }
+    case "tool_result": {
+      const d = (openTools[ev.agent] || []).shift();
+      if (d) d.querySelector(".result").textContent = ev.result;
+      break;
+    }
+    case "handoff":
+      finishNode(ev.source); lightUp(ev.target);
+      if (metrics) metrics.decisions++;
+      eventLine(`↪ ${ui("handoffLabel")} ${agentTag(ev.source)} → ${agentTag(ev.target)}`, "handoff");
+      note(P.handoff(agentTag(ev.source), agentTag(ev.target), escapeHtml(ev.target)));
+      break;
+    case "magentic": {
+      if (last?.el) closeText(last.el);
+      lightUp("magentic_manager");
+      if (metrics) metrics.decisions++;
+      if (ev.kind === "plan_created") note(P.plan, "plan");
+      if (ev.kind === "progress_ledger_updated") note(P.ledger, "ledger");
+      if (ev.kind === "replanned") note(P.replanned);
+      const d = document.createElement("details"); d.className = "magentic";
+      d.open = ev.kind === "plan_created" || ev.kind === "replanned";
+      d.innerHTML = `<summary>${ui("magenticManager")} · ${escapeHtml(ev.label)}</summary><pre>${escapeHtml(ev.text)}</pre>`;
+      last = { type: "magentic", el: d };
+      append(d);
+      break;
+    }
+    case "waiting":
+      note(P.waiting, "waiting");
+      closeAllTexts(); dimAll();
+      status(ui("yourTurn"), "running");
+      $("composer").classList.add("visible"); $("reply").focus();
+      break;
+    case "error": {
+      const e = document.createElement("div"); e.className = "error"; e.textContent = ui("errorPrefix") + ev.message;
+      last = { type: "error", el: e }; append(e);
+      break;
+    }
+    case "done":
+      finish(ev);
+      break;
+  }
+}
+
+function finish(ev) {
+  const P = teach()[runPattern];
+  if (P.end && ev.result) note(P.end);
+  if (metrics && ev.result) {
+    runs.push({
+      key: runPattern, provider, duration: (performance.now() - metrics.start) / 1000,
+      // In concurrent, texts arrive interleaved: count one turn per expert.
+      turns: runPattern === "concurrent" ? metrics.agents.size : metrics.turns,
+      agents: metrics.agents.size, tools: metrics.tools,
+      decisions: runPattern === "handoff" ? ev.handoffs.length : metrics.decisions,
+    });
+    renderRuns();
+  }
+  metrics = null;
+  if (runPattern === "concurrent" && ev.result) finishNode("synthesizer");
+  closeAllTexts(); dimAll();
+  $("composer").classList.remove("visible");
+  const failed = !!$("feed").querySelector(".error");
+  if (ev.result) {
+    const r = document.createElement("div"); r.className = "result-card";
+    const order = runPattern === "concurrent"
+      ? ui("inParallel") + [...new Set(ev.speakers)].map(name).join(", ") + ui("thenSynthesis")
+      : ev.speakers.map(name).join(" → ");
+    const tools = [...new Set(ev.tools)].join(", ");
+    r.innerHTML = `<h3>${ui("finalResult")}</h3><div class="content">${markdown(ev.result)}</div>
+      <div class="recap">${order ? `<span><b>${ui("speakingOrder")}</b> ${escapeHtml(order)}</span>` : ""}
+      ${tools ? `<span><b>${ui("tools")}</b> ${escapeHtml(tools)}</span>` : ""}
+      ${ev.handoffs.length ? `<span><b>${ui("handoffs")}</b> ${ev.handoffs.length}</span>` : ""}</div>`;
+    append(r);
+  }
+  status(failed ? ui("failed") : ui("finished"), failed ? "failed" : "done");
+  running = false; $("run").disabled = false; $("run").textContent = ui("rerun");
+  document.querySelectorAll(".pattern, .providers button, .lang button").forEach((b) => (b.disabled = false));
+}
+
+// ---- Running and dialogue ----------------------------------------------------------------
+function run() {
+  if (running) return;
+  running = true; runPattern = pattern; last = null; columns = null; shown = new Set();
+  for (const k in openTools) delete openTools[k];
+  metrics = { start: performance.now(), turns: 0, agents: new Set(), tools: 0, decisions: 0 };
+  showView("view-run");
+  $("run").disabled = true; $("run").textContent = ui("running");
+  document.querySelectorAll(".pattern, .providers button, .lang button").forEach((b) => (b.disabled = true));
+  $("feed").innerHTML = ""; drawDiagram(pattern);
+  status(ui("connecting"), "running");
+  append(userBubble($("task").value));
+
+  // Concurrent pattern: one column per expert, to make the parallelism visible.
+  if (pattern === "concurrent") {
+    const grid = document.createElement("div"); grid.className = "columns";
+    columns = {};
+    for (const agent of EXPERTS) { columns[agent] = makeBubble(agent); grid.append(columns[agent]); }
+    columns._grid = grid;  // added to the feed on "start", below the intro note
+  }
+
+  const send = () => ws.send(JSON.stringify({ type: "run", pattern, provider, lang, task: $("task").value, delay: Number($("speed").value) }));
+  if (ws && ws.readyState === WebSocket.OPEN) return send();
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = send;
+  ws.onmessage = (m) => handle(JSON.parse(m.data));
+  ws.onclose = () => {
+    if (running) {
+      handle({ type: "error", message: ui("connectionLost") });
+      handle({ type: "done", result: "", speakers: [], tools: [], handoffs: [] });
+    }
+    ws = null;
+  };
+}
+
+function reply(text) {
+  $("composer").classList.remove("visible");
+  $("reply").value = "";
+  if (text.trim()) {
+    const u = userBubble(text);
+    last = { type: "user", el: u }; append(u);
+    status(`${ui("inProgress")} · ${provider}`, "running");
+  }
+  ws.send(JSON.stringify({ type: "reply", text }));
+}
+
+$("run").onclick = run;
+$("send").onclick = () => reply($("reply").value);
+$("finish").onclick = () => reply("");
+$("suggestion").onclick = () => reply($("suggestion").textContent);
+$("reply").addEventListener("keydown", (e) => { if (e.key === "Enter") reply($("reply").value); });
+$("task").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); });
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+document.querySelectorAll(".lang button").forEach((b) => (b.onclick = () => setLanguage(b.dataset.lang)));
+$("notes").onchange = (e) => document.body.classList.toggle("no-notes", !e.target.checked);
+init();
+</script>
+</body>
+</html>

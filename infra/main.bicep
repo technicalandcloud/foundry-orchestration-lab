@@ -1,36 +1,36 @@
-// Infrastructure minimale du lab : un projet Microsoft Foundry, un modèle, et le traçage.
+// Minimal infrastructure for the lab: a Microsoft Foundry project, a model, and tracing.
 //
-//   Groupe de ressources
+//   Resource group
 //   ├── Foundry (Microsoft.CognitiveServices/accounts, kind AIServices)
-//   │   ├── projet
-//   │   │   └── connexion Application Insights  → onglet « Traçage » du portail
-//   │   └── déploiement du modèle (GlobalStandard, paiement au token)
+//   │   ├── project
+//   │   │   └── Application Insights connection  → "Tracing" tab in the portal
+//   │   └── model deployment (GlobalStandard, pay per token)
 //   ├── Log Analytics + Application Insights
-//   └── rôle « Azure AI User » pour vous (authentification Entra ID, pas de clé)
+//   └── "Azure AI User" role for you (Entra ID authentication, no key)
 
 targetScope = 'subscription'
 
 @minLength(1)
 @maxLength(40)
-@description('Nom de l\'environnement azd, utilisé pour nommer les ressources.')
+@description('azd environment name, used to name the resources.')
 param environmentName string
 
-@description('Région Azure. Le modèle doit y être disponible en GlobalStandard.')
+@description('Azure region. The model must be available there in GlobalStandard.')
 param location string = 'swedencentral'
 
-@description('Modèle à déployer.')
+@description('Model to deploy.')
 param modelName string = 'gpt-5.4-mini'
 
-@description('Version du modèle.')
+@description('Model version.')
 param modelVersion string = '2026-03-17'
 
-@description('Capacité en milliers de tokens par minute. 30 suffit largement pour le lab.')
+@description('Capacity in thousands of tokens per minute. 30 is plenty for the lab.')
 param modelCapacity int = 30
 
-@description('Object ID de l\'utilisateur qui lance le lab (rempli automatiquement par azd).')
+@description('Object ID of the user running the lab (filled in automatically by azd).')
 param principalId string = ''
 
-var suffixe = toLower(uniqueString(subscription().id, environmentName, location))
+var suffix = toLower(uniqueString(subscription().id, environmentName, location))
 var tags = { 'azd-env-name': environmentName, usage: 'lab-orchestration' }
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
@@ -45,13 +45,13 @@ module foundry 'foundry.bicep' = {
   params: {
     location: location
     tags: tags
-    nomFoundry: 'foundry-${suffixe}'
-    nomProjet: 'lab-orchestration'
+    foundryName: 'foundry-${suffix}'
+    projectName: 'lab-orchestration'
     modelName: modelName
     modelVersion: modelVersion
     modelCapacity: modelCapacity
     principalId: principalId
-    suffixe: suffixe
+    suffix: suffix
   }
 }
 

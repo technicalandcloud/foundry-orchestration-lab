@@ -1,12 +1,12 @@
-"""Client de chat « démo » : déroule les 5 orchestrations sans modèle, sans clé, sans coût.
+"""'Demo' chat client: runs the 5 orchestrations with no model, no key, no cost.
 
-Chaque agent reçoit sa propre instance, associée à un rôle. Le client suit un
-script prévisible : il appelle de VRAIS outils (le framework exécute les
-fonctions Python de ``tools.py``), puis rédige une réponse qui reprend leurs
-résultats. L'orchestration, elle, est exactement celle du mode réel.
+Each agent gets its own instance, tied to a role. The client follows a
+predictable script: it calls REAL tools (the framework runs the Python functions
+in ``tools.py``), then writes an answer built from their results. The
+orchestration itself is exactly the same as with a real model.
 
-À utiliser pour : découvrir le lab, répéter une vidéo, faire tourner la CI.
-Ce n'est pas un LLM : les textes sont écrits d'avance.
+Use it to discover the lab, rehearse a video, or run CI.
+It is not an LLM: the texts are written in advance, in French and in English.
 """
 
 from __future__ import annotations
@@ -29,63 +29,129 @@ from agent_framework import (
 )
 from agent_framework.observability import ChatTelemetryLayer
 
-# Appels d'outils joués par chaque rôle avant de répondre : (outil, arguments).
-PLANS_OUTILS: dict[str, list[tuple[str, dict[str, Any]]]] = {
-    "analyste_rh": [
-        ("fiche_employe", {"employe": "Sarah Lefèvre"}),
-        ("consulter_politique", {"theme": "onboarding"}),
+from .i18n import t, tr
+
+# Tool calls each role makes before answering: (tool, arguments).
+TOOL_PLANS: dict[str, list[tuple[str, dict[str, Any]]]] = {
+    "hr_analyst": [
+        ("get_employee_record", {"employee": "Sarah Lefèvre"}),
+        ("get_policy", {"topic": "onboarding"}),
     ],
-    "juriste": [("consulter_politique", {"theme": "teletravail"})],
-    "manager_equipe": [("fiche_employe", {"employe": "Camille Martin"})],
-    "conges": [
-        ("solde_conges", {"employe": "Julien Bernard"}),
-        ("enregistrer_demande_conges", {"employe": "Julien Bernard", "date_debut": "2027-02-15", "nb_jours": 3}),
+    "legal_advisor": [("get_policy", {"topic": "remote_work"})],
+    "team_manager": [("get_employee_record", {"employee": "Camille Martin"})],
+    "leave": [
+        ("get_leave_balance", {"employee": "Julien Bernard"}),
+        ("submit_leave_request", {"employee": "Julien Bernard", "start_date": "2027-02-15", "days": 3}),
     ],
-    "responsable_it": [("consulter_politique", {"theme": "materiel"})],
+    "it_manager": [("get_policy", {"topic": "equipment"})],
 }
 
-TEXTES: dict[str, str] = {
-    "redacteur": (
-        "Objet : Bienvenue chez Néolia, Sarah !\n\n"
+# Fixed answers, for roles that do not build their answer from tool results.
+TEXTS: dict[str, dict[str, str]] = {
+    "writer": {
+        "fr": "Objet : Bienvenue chez Néolia, Sarah !\n\n"
         "Bonjour Sarah,\n\nToute l'équipe Data est ravie de t'accueillir le 7 décembre. "
         "Ton poste de travail et ton compte seront prêts à ton arrivée. Thomas Moreau, "
         "ton manager, t'accueillera à 9 h et te présentera l'équipe. Un parrain t'accompagnera "
-        "pendant tes premières semaines.\n\nÀ très vite,\nL'équipe RH"
-    ),
-    "relecteur_conformite": (
-        "Version validée.\n\nJ'ai vérifié l'e-mail contre la politique d'onboarding : "
+        "pendant tes premières semaines.\n\nÀ très vite,\nL'équipe RH",
+        "en": "Subject: Welcome to Néolia, Sarah!\n\n"
+        "Hi Sarah,\n\nThe whole Data team is delighted to welcome you on 7 December. "
+        "Your workstation and account will be ready when you arrive. Thomas Moreau, "
+        "your manager, will greet you at 9 am and introduce you to the team. A buddy will "
+        "support you during your first weeks.\n\nSee you soon,\nThe HR team",
+    },
+    "compliance_reviewer": {
+        "fr": "Version validée.\n\nJ'ai vérifié l'e-mail contre la politique d'onboarding : "
         "commande du poste (J-10), livret et parrain (J-5), accueil manager (J0). "
         "J'ajoute le point d'étonnement RH à J+7, qui manquait.\n\n"
-        "Ajout : « Nous ferons un point ensemble à J+7 pour recueillir tes premières impressions. »"
-    ),
-    "bien_etre": (
-        "Angle qualité de vie : 3 jours de télétravail réduiraient les trajets de Camille. "
-        "Risque : isolement, à compenser par un rituel d'équipe hebdomadaire."
-    ),
-    "synthese": (
-        "Synthèse : la demande de 3 jours dépasse la politique (2 jours maximum). "
-        "Recommandation : accepter 2 jours maintenant et réévaluer dans 3 mois."
-    ),
-    "redacteur_offre": "",  # géré par _redacteur_offre (itératif)
-    "relecteur_inclusif": "",  # géré par _relecteur_inclusif (itératif)
-    "accueil": "",  # géré par _accueil (handoff)
-    "paie": "Pour la paie : versement le dernier jour ouvré, bulletin sous 48 h.",
-    "support_it": "Pour le matériel : passez par le portail interne, réponse sous 4 h ouvrées.",
+        "Ajout : « Nous ferons un point ensemble à J+7 pour recueillir tes premières impressions. »",
+        "en": "Approved version.\n\nI checked the email against the onboarding policy: "
+        "workstation order (D-10), booklet and buddy (D-5), manager welcome (D0). "
+        "I am adding the HR check-in at D+7, which was missing.\n\n"
+        'Added: "We will meet at D+7 to hear your first impressions."',
+    },
+    "wellbeing_advisor": {
+        "fr": "Angle qualité de vie : 3 jours de télétravail réduiraient les trajets de Camille. "
+        "Risque : isolement, à compenser par un rituel d'équipe hebdomadaire.",
+        "en": "Wellbeing angle: 3 remote days would cut Camille's commute. "
+        "Risk: isolation, to offset with a weekly team ritual.",
+    },
+    "synthesizer": {
+        "fr": "Synthèse : la demande de 3 jours dépasse la politique (2 jours maximum). "
+        "Recommandation : accepter 2 jours maintenant et réévaluer dans 3 mois.",
+        "en": "Synthesis: the 3-day request exceeds the policy (2 days maximum). "
+        "Recommendation: accept 2 days now and review in 3 months.",
+    },
+    "payroll": {
+        "fr": "Pour la paie : versement le dernier jour ouvré, bulletin sous 48 h.",
+        "en": "Payroll: paid on the last working day, payslip within 48 hours.",
+    },
+    "it_support": {
+        "fr": "Pour le matériel : passez par le portail interne, réponse sous 4 h ouvrées.",
+        "en": "For equipment: use the internal portal, answer within 4 working hours.",
+    },
+}
+
+# First line of the answers built from tool results.
+HEADERS: dict[str, dict[str, str]] = {
+    "hr_analyst": {"fr": "Analyse du dossier :", "en": "Case analysis:"},
+    "legal_advisor": {
+        "fr": "Angle politique interne : la demande porte sur 3 jours, la règle en autorise 2.",
+        "en": "Internal-policy angle: the request is for 3 days, the rule allows 2.",
+    },
+    "team_manager": {
+        "fr": "Angle équipe : impact sur les rituels à vérifier.",
+        "en": "Team angle: impact on team rituals to be checked.",
+    },
+    "it_manager": {"fr": "Côté IT, voici ce qui est prévu :", "en": "On the IT side, here is the plan:"},
+}
+
+ONBOARDING_PLAN = {
+    "fr": "Plan d'intégration — Sarah Lefèvre, data analyst (arrivée le 7 décembre)\n"
+    "- J-10 : commander l'ordinateur, l'écran et le casque ; créer le compte Entra ID.\n"
+    "- J-5 : envoyer le livret d'accueil ; désigner une marraine dans l'équipe Data.\n"
+    "- J0 : accueil par Thomas Moreau à 9 h, remise du matériel, présentation à l'équipe.\n"
+    "- J+7 : point d'étonnement avec les RH.\n"
+    "- J+30 : entretien de fin de premier mois avec le manager.",
+    "en": "Onboarding plan — Sarah Lefèvre, data analyst (joining 7 December)\n"
+    "- D-10: order the laptop, monitor and headset; create the Entra ID account.\n"
+    "- D-5: send the welcome booklet; assign a buddy in the Data team.\n"
+    "- D0: welcome by Thomas Moreau at 9 am, equipment handover, team introduction.\n"
+    "- D+7: first-impressions check-in with HR.\n"
+    "- D+30: end-of-first-month review with the manager.",
+}
+
+MAGENTIC_FINAL = {
+    "fr": "Plan d'intégration de Sarah Lefèvre (arrivée le 7 décembre) :\n"
+    "- J-10 : poste commandé, compte Entra ID créé (IT).\n"
+    "- J-5 : livret d'accueil envoyé, marraine désignée (RH).\n"
+    "- J0 : accueil par Thomas Moreau, remise de l'ordinateur, de l'écran et du casque.\n"
+    "- J+7 : point d'étonnement avec les RH.\n"
+    "- J+30 : entretien de fin de premier mois.",
+    "en": "Onboarding plan for Sarah Lefèvre (joining 7 December):\n"
+    "- D-10: workstation ordered, Entra ID account created (IT).\n"
+    "- D-5: welcome booklet sent, buddy assigned (HR).\n"
+    "- D0: welcome by Thomas Moreau, laptop, monitor and headset handed over.\n"
+    "- D+7: first-impressions check-in with HR.\n"
+    "- D+30: end-of-first-month review.",
 }
 
 
-def _texte(message: Message) -> str:
+def _text(message: Message) -> str:
     return message.text or ""
 
 
-def _resultats_outils(messages: Sequence[Message]) -> list[str]:
-    """Résultats d'outils présents depuis le dernier message utilisateur."""
-    resultats: list[str] = []
+def _tool_results(messages: Sequence[Message]) -> list[str]:
+    results: list[str] = []
     for m in messages:
         for c in m.contents or []:
             if c.type == "function_result":
-                resultats.append(str(c.result))
-    return resultats
+                results.append(str(c.result))
+    return results
+
+
+def _call(name: str, args: dict[str, Any]) -> Content:
+    return Content.from_function_call(call_id=f"call_{uuid.uuid4().hex[:8]}", name=name, arguments=args)
 
 
 class _DemoChatClientRaw(BaseChatClient):
@@ -94,9 +160,9 @@ class _DemoChatClientRaw(BaseChatClient):
     def __init__(self, role: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.role = role
-        self.delai = float(os.getenv("DEMO_DELAY", "0.4"))
-        self._tours = 0  # compteur propre à ce rôle (group chat, Magentic)
-        self._appels_en_cours = 0  # outils déjà appelés pendant le tour en cours
+        self.delay = float(os.getenv("DEMO_DELAY", "0.4"))
+        self._turns = 0  # per-role counter (group chat, Magentic, handoff follow-ups)
+        self._calls_this_turn = 0  # tools already called during the current turn
 
     # ------------------------------------------------------------------ API
     def _inner_get_response(
@@ -107,163 +173,208 @@ class _DemoChatClientRaw(BaseChatClient):
         options: Mapping[str, Any],
         **kwargs: Any,
     ) -> Any:
-        async def _reponse() -> ChatResponse:
+        async def _response() -> ChatResponse:
             await self._validate_options(options)
-            if self.delai:
-                await asyncio.sleep(self.delai)
-            contenu = self._repondre(list(messages), options)
+            if self.delay:
+                await asyncio.sleep(self.delay)
+            contents = self._answer(list(messages), options)
             return ChatResponse(
-                messages=[Message(role="assistant", contents=contenu)],
+                messages=[Message(role="assistant", contents=contents)],
                 response_id=f"demo-{uuid.uuid4().hex[:8]}",
                 model="demo",
             )
 
         if not stream:
-            return _reponse()
+            return _response()
 
-        async def _flux() -> AsyncIterable[ChatResponseUpdate]:
-            reponse = await _reponse()
-            yield ChatResponseUpdate(role="assistant", contents=list(reponse.messages[0].contents))
+        async def _stream() -> AsyncIterable[ChatResponseUpdate]:
+            response = await _response()
+            yield ChatResponseUpdate(role="assistant", contents=list(response.messages[0].contents))
 
-        return self._build_response_stream(_flux(), response_format=options.get("response_format"))
+        return self._build_response_stream(_stream(), response_format=options.get("response_format"))
 
     # -------------------------------------------------------------- script
-    def _repondre(self, messages: list[Message], options: Mapping[str, Any]) -> list[Content]:
-        dernier = _texte(messages[-1]) if messages else ""
-        noms_outils = {getattr(t, "name", "") for t in options.get("tools") or []}
+    def _answer(self, messages: list[Message], options: Mapping[str, Any]) -> list[Content]:
+        last = _text(messages[-1]) if messages else ""
+        tool_names = {getattr(x, "name", "") for x in options.get("tools") or []}
 
-        if self.role == "manager_magentic":
-            return [Content.from_text(self._magentic(dernier, messages))]
-        if self.role == "accueil":
-            return [self._accueil(messages, noms_outils)]
-        if self.role == "redacteur_offre":
-            return [Content.from_text(self._redacteur_offre())]
-        if self.role == "relecteur_inclusif":
-            return [Content.from_text(self._relecteur_inclusif())]
+        if self.role == "magentic_manager":
+            return [Content.from_text(self._magentic(last))]
+        if self.role == "reception":
+            return [self._reception(messages, tool_names)]
+        if self.role == "job_ad_writer":
+            return [Content.from_text(self._job_ad_writer())]
+        if self.role == "inclusion_reviewer":
+            return [Content.from_text(self._inclusion_reviewer())]
 
-        # Rôles avec outils : appeler le prochain outil prévu, puis répondre.
-        # La boucle d'appel d'outils du framework rappelle le client après chaque
-        # résultat : on joue les outils prévus un par un, puis on répond en texte.
-        plan = PLANS_OUTILS.get(self.role, [])
-        if self.role == "conges" and self._tours:
-            plan = plan[:1]  # question de suivi : on consulte le solde, sans nouvelle demande
-        if self._appels_en_cours < len(plan):
-            nom, args = plan[self._appels_en_cours]
-            self._appels_en_cours += 1
-            return [Content.from_function_call(call_id=f"call_{uuid.uuid4().hex[:8]}", name=nom, arguments=args)]
+        # Roles with tools: call the next planned tool, then answer.
+        # The framework's tool loop calls the client again after each result:
+        # we play the planned tools one by one, then answer with text.
+        plan = TOOL_PLANS.get(self.role, [])
+        if self.role == "leave" and self._turns:
+            plan = plan[:1]  # follow-up question: check the balance, no new request
+        if self._calls_this_turn < len(plan):
+            name, args = plan[self._calls_this_turn]
+            self._calls_this_turn += 1
+            return [_call(name, args)]
 
-        self._tours += 1
-        self._appels_en_cours = 0
-        return [Content.from_text(self._texte_final(messages))]
+        self._turns += 1
+        self._calls_this_turn = 0
+        return [Content.from_text(self._final_text(messages))]
 
-    def _texte_final(self, messages: list[Message]) -> str:
-        if self.role == "redacteur" and "plan d'intégration" in _texte(messages[-1]).lower():
-            return (
-                "Plan d'intégration — Sarah Lefèvre, data analyst (arrivée le 7 décembre)\n"
-                "- J-10 : commander l'ordinateur, l'écran et le casque ; créer le compte Entra ID.\n"
-                "- J-5 : envoyer le livret d'accueil ; désigner une marraine dans l'équipe Data.\n"
-                "- J0 : accueil par Thomas Moreau à 9 h, remise du matériel, présentation à l'équipe.\n"
-                "- J+7 : point d'étonnement avec les RH.\n"
-                "- J+30 : entretien de fin de premier mois avec le manager."
+    def _final_text(self, messages: list[Message]) -> str:
+        last = _text(messages[-1]).lower()
+        if self.role == "writer" and ("onboarding plan" in last or "plan d'intégration" in last):
+            return t(ONBOARDING_PLAN)
+        if self.role in TEXTS:
+            return t(TEXTS[self.role])
+        tool_count = 1 if (self.role == "leave" and self._turns > 1) else len(TOOL_PLANS.get(self.role, []))
+        results = _tool_results(messages)[-tool_count or None :]
+        if self.role == "leave":
+            header = (
+                tr("C'est fait.", "Done.")
+                if self._turns <= 1
+                else tr("Voici votre solde à jour :", "Here is your current balance:")
             )
-        if TEXTES.get(self.role):
-            return TEXTES[self.role]
-        nb_outils = 1 if (self.role == "conges" and self._tours > 1) else len(PLANS_OUTILS.get(self.role, []))
-        resultats = _resultats_outils(messages)[-nb_outils or None :]
-        entetes = {
-            "analyste_rh": "Analyse du dossier :",
-            "juriste": "Angle politique interne : la demande porte sur 3 jours, la règle en autorise 2.",
-            "manager_equipe": "Angle équipe : impact sur les rituels à vérifier.",
-            "conges": "C'est fait." if self._tours <= 1 else "Voici votre solde à jour :",
-            "responsable_it": "Côté IT, voici ce qui est prévu :",
-        }
-        lignes = [entetes.get(self.role, "Réponse :")]
-        for r in resultats:
-            lignes += [l if l.startswith("- ") else f"- {l}" for l in r.splitlines() if l.strip()]
-        return "\n".join(lignes)
+        else:
+            header = t(HEADERS.get(self.role, {"fr": "Réponse :", "en": "Answer:"}))
+        lines = [header]
+        for r in results:
+            lines += [x if x.startswith("- ") else f"- {x}" for x in r.splitlines() if x.strip()]
+        return "\n".join(lines)
 
-    # Group chat : le rédacteur améliore son texte à chaque tour.
-    def _redacteur_offre(self) -> str:
-        self._tours += 1
-        if self._tours == 1:
-            return (
+    # Group chat: the writer improves the ad on every round.
+    def _job_ad_writer(self) -> str:
+        self._turns += 1
+        if self._turns == 1:
+            return tr(
                 "Offre v1 — Data analyst H/F\nRejoins une équipe jeune et dynamique ! "
-                "Tu es un ninja de la data, disponible 24/7, avec 10 ans d'expérience."
+                "Tu es un ninja de la data, disponible 24/7, avec 10 ans d'expérience.",
+                "Ad v1 — Data analyst\nJoin a young and dynamic team! "
+                "You're a data ninja, available 24/7, with 10 years of experience.",
             )
-        return (
-            f"Offre v{self._tours} — Data analyst (F/H)\nRejoignez l'équipe Data de Néolia. "
+        return tr(
+            f"Offre v{self._turns} — Data analyst (F/H)\nRejoignez l'équipe Data de Néolia. "
             "Vous transformez les données en décisions, avec 3 ans d'expérience ou un parcours équivalent. "
-            "Télétravail jusqu'à 2 jours par semaine, horaires respectueux de l'équilibre de vie."
+            "Télétravail jusqu'à 2 jours par semaine, horaires respectueux de l'équilibre de vie.",
+            f"Ad v{self._turns} — Data analyst\nJoin Néolia's Data team. "
+            "You turn data into decisions, with 3 years of experience or an equivalent background. "
+            "Up to 2 remote days per week, working hours that respect work-life balance.",
         )
 
-    def _relecteur_inclusif(self) -> str:
-        self._tours += 1
-        if self._tours == 1:
-            return (
+    def _inclusion_reviewer(self) -> str:
+        self._turns += 1
+        if self._turns == 1:
+            return tr(
                 "À REVOIR : « jeune et dynamique » et « ninja » excluent des candidats, "
-                "« 24/7 » contredit nos engagements, et 10 ans d'expérience est disproportionné."
+                "« 24/7 » contredit nos engagements, et 10 ans d'expérience est disproportionné.",
+                "NEEDS WORK: 'young and dynamic' and 'ninja' exclude candidates, "
+                "'24/7' contradicts our commitments, and 10 years of experience is excessive.",
             )
-        return "APPROUVÉ : le texte est inclusif, précis et conforme à la politique de télétravail."
+        return tr(
+            "APPROUVÉ : le texte est inclusif, précis et conforme à la politique de télétravail.",
+            "APPROVED: the text is inclusive, precise and consistent with the remote-work policy.",
+        )
 
-    # Handoff : l'accueil oriente vers le bon spécialiste.
-    def _accueil(self, messages: list[Message], noms_outils: set[str]) -> Content:
-        demande = " ".join(_texte(m) for m in messages if m.role == "user").lower()
-        if any(mot in demande for mot in ("congé", "conge", "vacances", "poser")):
-            cible = "conges"
-        elif any(mot in demande for mot in ("paie", "salaire", "bulletin")):
-            cible = "paie"
+    # Handoff: the front desk routes to the right specialist.
+    def _reception(self, messages: list[Message], tool_names: set[str]) -> Content:
+        request = " ".join(_text(m) for m in messages if m.role == "user").lower()
+        if any(
+            w in request for w in ("congé", "conge", "vacances", "poser", "leave", "holiday", "day off", "days off")
+        ):
+            target = "leave"
+        elif any(w in request for w in ("paie", "salaire", "bulletin", "payroll", "salary", "payslip")):
+            target = "payroll"
         else:
-            cible = "support_it"
-        outil = f"handoff_to_{cible}"
-        if outil in noms_outils:
-            return Content.from_function_call(call_id=f"call_{uuid.uuid4().hex[:8]}", name=outil, arguments={})
-        return Content.from_text("Je n'ai pas trouvé le bon interlocuteur, je transmets à un humain.")
+            target = "it_support"
+        tool_name = f"handoff_to_{target}"
+        if tool_name in tool_names:
+            return _call(tool_name, {})
+        return Content.from_text(
+            tr(
+                "Je n'ai pas trouvé le bon interlocuteur, je transmets à un humain.",
+                "I couldn't find the right desk, I'm passing this to a human.",
+            )
+        )
 
-    # Magentic : le manager planifie puis tient son registre de progression (JSON).
-    def _magentic(self, consigne: str, messages: list[Message]) -> str:
-        if "Below I will present you a request" in consigne or "pre-survey" in consigne:
-            return (
+    # Magentic: the manager plans, then keeps its progress ledger (JSON).
+    # The framework's manager prompts are in English: we recognise them by their wording.
+    def _magentic(self, prompt: str) -> str:
+        if "Below I will present you a request" in prompt or "pre-survey" in prompt:
+            return tr(
                 "1. FAITS DONNÉS : Sarah Lefèvre arrive le 7 décembre comme data analyst.\n"
                 "2. FAITS À VÉRIFIER : sa fiche, la politique d'onboarding, le matériel prévu.\n"
                 "3. FAITS À DÉDUIRE : le planning J-10 à J+30.\n"
-                "4. SUPPOSITIONS : aucune."
+                "4. SUPPOSITIONS : aucune.",
+                "1. GIVEN FACTS: Sarah Lefèvre joins on 7 December as a data analyst.\n"
+                "2. FACTS TO LOOK UP: her record, the onboarding policy, the planned equipment.\n"
+                "3. FACTS TO DERIVE: the D-10 to D+30 schedule.\n"
+                "4. EDUCATED GUESSES: none.",
             )
-        if "DO NOT OUTPUT ANYTHING OTHER THAN JSON" in consigne:
-            self._tours += 1
-            etapes = [
-                ("analyste_rh", "Récupère la fiche de Sarah Lefèvre et la politique d'onboarding."),
-                ("responsable_it", "Liste le matériel et les accès à préparer pour Sarah."),
-                ("redacteur", "Rédige le plan d'intégration final à partir des éléments réunis."),
+        if "DO NOT OUTPUT ANYTHING OTHER THAN JSON" in prompt:
+            self._turns += 1
+            steps = [
+                (
+                    "hr_analyst",
+                    tr(
+                        "Récupère la fiche de Sarah Lefèvre et la politique d'onboarding.",
+                        "Get Sarah Lefèvre's record and the onboarding policy.",
+                    ),
+                ),
+                (
+                    "it_manager",
+                    tr(
+                        "Liste le matériel et les accès à préparer pour Sarah.",
+                        "List the equipment and access to prepare for Sarah.",
+                    ),
+                ),
+                (
+                    "writer",
+                    tr(
+                        "Rédige le plan d'intégration final à partir des éléments réunis.",
+                        "Write the final onboarding plan from the facts gathered.",
+                    ),
+                ),
             ]
-            fini = self._tours > len(etapes)
-            suivant, consigne_agent = etapes[min(self._tours, len(etapes)) - 1]
+            done = self._turns > len(steps)
+            next_speaker, instruction = steps[min(self._turns, len(steps)) - 1]
             return json.dumps(
                 {
                     "is_request_satisfied": {
-                        "reason": "Tous les éléments sont réunis." if fini else "Il manque des éléments.",
-                        "answer": fini,
+                        "reason": tr("Tous les éléments sont réunis.", "Everything is gathered.")
+                        if done
+                        else tr("Il manque des éléments.", "Some facts are still missing."),
+                        "answer": done,
                     },
-                    "is_in_loop": {"reason": "Chaque étape apporte du nouveau.", "answer": False},
-                    "is_progress_being_made": {"reason": "Le plan avance.", "answer": True},
-                    "next_speaker": {"reason": "Étape suivante du plan.", "answer": suivant},
-                    "instruction_or_question": {"reason": "Consigne précise.", "answer": consigne_agent},
+                    "is_in_loop": {
+                        "reason": tr("Chaque étape apporte du nouveau.", "Each step adds something new."),
+                        "answer": False,
+                    },
+                    "is_progress_being_made": {
+                        "reason": tr("Le plan avance.", "The plan is moving forward."),
+                        "answer": True,
+                    },
+                    "next_speaker": {
+                        "reason": tr("Étape suivante du plan.", "Next step of the plan."),
+                        "answer": next_speaker,
+                    },
+                    "instruction_or_question": {
+                        "reason": tr("Consigne précise.", "Precise instruction."),
+                        "answer": instruction,
+                    },
                 },
                 ensure_ascii=False,
             )
-        if "We have completed the task" in consigne:
-            return (
-                "Plan d'intégration de Sarah Lefèvre (arrivée le 7 décembre) :\n"
-                "- J-10 : poste commandé, compte Entra ID créé (IT).\n"
-                "- J-5 : livret d'accueil envoyé, marraine désignée (RH).\n"
-                "- J0 : accueil par Thomas Moreau, remise de l'ordinateur, de l'écran et du casque.\n"
-                "- J+7 : point d'étonnement avec les RH.\n"
-                "- J+30 : entretien de fin de premier mois."
-            )
-        # Plan initial (ou mise à jour du plan)
-        return (
-            "- analyste_rh : vérifier la fiche et la politique d'onboarding\n"
-            "- responsable_it : préparer le matériel et les accès\n"
-            "- redacteur : rédiger le plan d'intégration final"
+        if "We have completed the task" in prompt:
+            return t(MAGENTIC_FINAL)
+        # Initial plan (or plan update)
+        return tr(
+            "- hr_analyst : vérifier la fiche et la politique d'onboarding\n"
+            "- it_manager : préparer le matériel et les accès\n"
+            "- writer : rédiger le plan d'intégration final",
+            "- hr_analyst: check the record and the onboarding policy\n"
+            "- it_manager: prepare equipment and access\n"
+            "- writer: write the final onboarding plan",
         )
 
 
@@ -273,4 +384,4 @@ class DemoChatClient(
     ChatTelemetryLayer,
     _DemoChatClientRaw,
 ):
-    """Client démo complet : exécution des outils, middleware et télémétrie inclus."""
+    """Complete demo client: tool execution, middleware and telemetry included."""

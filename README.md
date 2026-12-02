@@ -1,145 +1,194 @@
-# Lab : les 5 patterns d'orchestration multi-agents avec Microsoft Foundry
+# Lab: the 5 multi-agent orchestration patterns with Microsoft Foundry
 
-Un même scénario, **un assistant RH**, construit cinq fois avec les cinq patterns
-d'orchestration de [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) :
-séquentiel, concurrent, group chat, handoff et Magentic.
+🇬🇧 English · [🇫🇷 Français](README.fr.md)
 
-- ✅ **Builders officiels** d'Agent Framework 1.x (`SequentialBuilder`, `ConcurrentBuilder`, `GroupChatBuilder`, `HandoffBuilder`, `MagenticBuilder`), versions épinglées.
-- ✅ **Démarrage en 30 secondes, sans clé ni coût** grâce au mode `demo`.
-- ✅ **4 fournisseurs** : démo hors ligne, GitHub Models (gratuit), Ollama (local), Microsoft Foundry.
-- ✅ **Vrais outils** : les agents lisent des données RH locales (fiches, soldes, politiques), rien n'est inventé.
-- ✅ **Foundry déployé en une commande** (`azd up`), authentification Entra ID, traces dans le portail.
-- ✅ **Testé en CI** chaque semaine, pour détecter tôt une casse liée à une nouvelle version du framework.
+One scenario, **an HR assistant**, built five times with the five orchestration
+patterns of [Microsoft Agent Framework](https://github.com/microsoft/agent-framework):
+sequential, concurrent, group chat, handoff and Magentic.
 
-> L'entreprise « Néolia » et toutes ses données sont fictives.
+- ✅ **Official builders** from Agent Framework 1.x (`SequentialBuilder`, `ConcurrentBuilder`, `GroupChatBuilder`, `HandoffBuilder`, `MagenticBuilder`), pinned versions.
+- ✅ **Running in 30 seconds, no key, no cost**, thanks to the `demo` mode.
+- ✅ **Bilingual**: everything the lab shows (agents, data, console, web page) exists in English and French.
+- ✅ **A teaching web page** that shows, live, who decides which agent speaks.
+- ✅ **4 providers**: offline demo, GitHub Models (free), Ollama (local), Microsoft Foundry.
+- ✅ **Real tools**: agents read local HR data (records, balances, policies); nothing is made up.
+- ✅ **Foundry deployed in one command** (`azd up`), Entra ID authentication, traces in the portal.
+- ✅ **Tested in CI** every week, to catch breaking changes in new framework versions early.
 
-## Les 5 patterns en un coup d'œil
+> The company "Néolia" and all its data are fictional.
 
-| # | Pattern | Qui décide qui parle ? | Le scénario RH | Commande |
+## The 5 patterns at a glance
+
+| # | Pattern | Who decides who speaks? | The HR scenario | Command |
 |---|---|---|---|---|
-| 1 | **Séquentiel** | Le développeur, à l'avance | Analyste → rédacteur → relecteur : l'e-mail de bienvenue d'une nouvelle recrue | `sequentiel` |
-| 2 | **Concurrent** | Personne : tous en parallèle, puis synthèse | Juriste, manager et référent QVT évaluent une demande de télétravail | `concurrent` |
-| 3 | **Group chat** | Un orchestrateur central | Rédacteur ⇄ relecteur sur une offre d'emploi, jusqu'à « APPROUVÉ » | `group-chat` |
-| 4 | **Handoff** | L'agent actif lui-même | L'accueil RH transfère au service congés, qui enregistre la demande | `handoff` |
-| 5 | **Magentic** | Un manager qui planifie et replanifie | Plan d'intégration complet d'une nouvelle recrue, de J-10 à J+30 | `magentic` |
+| 1 | **Sequential** | The developer, in advance | Analyst → writer → reviewer: a new hire's welcome email | `sequential` |
+| 2 | **Concurrent** | Nobody: all in parallel, then a synthesis | Legal, manager and wellbeing advisors assess a remote-work request | `concurrent` |
+| 3 | **Group chat** | A central orchestrator | Writer ⇄ reviewer on a job ad, until "APPROVED" | `group-chat` |
+| 4 | **Handoff** | The active agent itself | The HR front desk hands off to the leave desk, which files the request | `handoff` |
+| 5 | **Magentic** | A manager who plans and re-plans | A full onboarding plan for a new hire, from D-10 to D+30 | `magentic` |
 
-Pour choisir le bon pattern selon votre besoin : [docs/choisir-un-pattern.md](docs/choisir-un-pattern.md).
+To pick the right pattern for your need: [docs/choosing-a-pattern.md](docs/choosing-a-pattern.md).
 
-## Démarrage rapide (mode démo, 0 €)
+## Quick start (demo mode, free)
 
-Il faut Python 3.11 ou plus récent.
+You need Python 3.11 or later.
 
 ```bash
 git clone https://github.com/technicalandcloud/foundry-orchestration-lab.git
 cd foundry-orchestration-lab
-python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e .
 
-python -m orchestration_lab --liste
-python -m orchestration_lab sequentiel
-python -m orchestration_lab tous
+python -m orchestration_lab --list
+python -m orchestration_lab sequential
+python -m orchestration_lab all
+python -m orchestration_lab --web      # the same, in a teaching web page
 ```
 
-![Le pattern group chat en mode démo](docs/images/group-chat.svg)
+![The group chat pattern in demo mode](docs/images/group-chat-en.svg)
 
-En mode `demo`, les réponses des agents sont **écrites d'avance**, mais tout le reste est
-réel : l'orchestration, les appels d'outils, les transferts entre agents, le registre de
-progression de Magentic. C'est idéal pour comprendre la mécanique, répéter une démo ou
-faire tourner la CI. Pour voir de vrais modèles raisonner, passez à un des modes ci-dessous.
+In `demo` mode, the agents' answers are **written in advance**, but everything else is
+real: the orchestration, the tool calls, the handoffs between agents, Magentic's progress
+ledger. It's ideal to understand the mechanics, rehearse a demo or run CI. To watch real
+models reason, switch to one of the providers below.
 
-## Passer à un vrai modèle
+## English or French
 
-Copiez `.env.example` en `.env`, puis choisissez un fournisseur. Vous pouvez aussi le
-choisir à chaque lancement avec `--provider`.
-
-| Fournisseur | Coût | Ce qu'il faut |
-|---|---|---|
-| `demo` | 0 €, hors ligne | Rien |
-| `github` | 0 € (quota gratuit, limité) | Un [token GitHub](https://github.com/settings/personal-access-tokens/new) avec la permission **Models: read**, dans `GITHUB_TOKEN` |
-| `ollama` | 0 €, sur votre machine | [Ollama](https://ollama.com) et un modèle qui gère les outils : `ollama pull qwen2.5:7b` |
-| `foundry` | Quelques centimes par exécution | Un abonnement Azure, voir ci-dessous |
+The lab picks the language from, in this order: the `--lang en|fr` option, the
+`LAB_LANG` variable (in `.env` or your shell), then your system language. The web page
+has an **FR / EN** switch and follows your browser's language by default.
 
 ```bash
-python -m orchestration_lab handoff --provider github --interactif
+python -m orchestration_lab handoff --lang fr
+```
+
+The code itself (function, agent and tool names) is in English. What changes with the
+language is everything that's shown or sent to the model: agent instructions, HR data,
+demo answers, console output and the web page.
+
+## The teaching web page
+
+To show the lab to an audience, or simply to really understand the difference between
+the patterns, start the local web page:
+
+```bash
+python -m orchestration_lab --web
+```
+
+It opens at http://127.0.0.1:8000 (and can only be reached from your machine).
+
+![The web page, group chat pattern](docs/images/web-en.png)
+
+- **The pattern diagram lights up live**: you see which agent is working.
+- **💡 notes explain each orchestration decision** as it happens: why the orchestrator
+  starts another round, why the front desk hands off, what's in the Magentic manager's
+  ledger. One click turns them off for a cleaner demo.
+- **The "Understand this pattern" panel** sums up who decides, the analogy, when to use it,
+  the trap, the lab's guardrail, and shows the pattern's **real code**.
+- **The concurrent pattern is shown in columns**, one per expert: you can see the parallelism.
+- **Handoff becomes a dialogue**: reply to the agent right in the page.
+- **The "Compare the 5 patterns" tab** puts the patterns side by side and compares your runs:
+  number of agent turns, tool calls and orchestration decisions.
+- **The demo speed** can be set (fast, normal, slow) to match your pace when explaining out loud.
+
+All the options work too: `--provider github`, `--trace`, `--port 8080`.
+
+## Using a real model
+
+Copy `.env.example` to `.env`, then pick a provider. You can also choose it on each run
+with `--provider`.
+
+| Provider | Cost | What you need |
+|---|---|---|
+| `demo` | Free, offline | Nothing |
+| `github` | Free (limited quota) | A [GitHub token](https://github.com/settings/personal-access-tokens/new) with the **Models: read** permission, in `GITHUB_TOKEN` |
+| `ollama` | Free, on your machine | [Ollama](https://ollama.com) and a model that supports tools: `ollama pull qwen2.5:7b` |
+| `foundry` | A few cents per run | An Azure subscription, see below |
+
+```bash
+python -m orchestration_lab handoff --provider github --interactive
 python -m orchestration_lab magentic --provider ollama
 ```
 
-Avec `--interactif`, le pattern handoff devient un vrai dialogue : après chaque réponse,
-vous pouvez relancer l'agent (« et combien de RTT me reste-t-il ? »).
+With `--interactive`, the handoff pattern becomes a real dialogue: after each answer,
+you can keep talking to the agent ("and how many RTT days do I have left?").
 
-### Microsoft Foundry en une commande
+### Microsoft Foundry in one command
 
-Il faut [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) et Azure CLI.
+You need the [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) and the Azure CLI.
 
 ```bash
 az login
 azd auth login
-azd up          # ~5 min : Foundry + projet + modèle + Application Insights + rôle
-python -m orchestration_lab tous --provider foundry --trace
+azd up          # ~5 min: Foundry + project + model + Application Insights + role
+python -m orchestration_lab all --provider foundry --trace
 ```
 
-`azd up` crée un groupe de ressources `rg-<environnement>` qui contient :
-- une ressource **Foundry** et un **projet** ;
-- un déploiement **gpt-5.4-mini** en GlobalStandard (paiement au token, aucun coût fixe) ;
-- **Application Insights**, relié au projet ;
-- le rôle **Azure AI User** pour vous. L'authentification passe par Entra ID : les clés d'API sont désactivées.
+`azd up` creates a resource group `rg-<environment>` containing:
+- a **Foundry** resource and a **project**;
+- a **gpt-5.4-mini** deployment in GlobalStandard (pay per token, no fixed cost);
+- **Application Insights**, connected to the project;
+- the **Azure AI User** role for you. Authentication goes through Entra ID: API keys are disabled.
 
-Le hook `postprovision` écrit ensuite l'endpoint du projet dans votre `.env`.
+The `postprovision` hook then writes the project endpoint to your `.env`.
 
-Avec `--trace`, chaque exécution apparaît dans le portail Foundry (onglet **Traçage**) :
-l'arbre des appels d'agents, les outils appelés, les tokens consommés. C'est le meilleur
-moyen de comparer le coût des patterns.
+With `--trace`, each run shows up in the Foundry portal (**Tracing** tab): the tree of
+agent calls, the tools called, the tokens used. It's the best way to compare the cost of
+the patterns.
 
-Pour changer de région ou de modèle : `azd env set AZURE_LOCATION francecentral` avant
-`azd up`, ou modifiez les paramètres de `infra/main.bicep`. Vérifiez d'abord que le modèle
-est [disponible dans la région](https://learn.microsoft.com/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability).
+To change region or model: `azd env set AZURE_LOCATION francecentral` before `azd up`,
+or edit the parameters in `infra/main.bicep`. First check that the model is
+[available in the region](https://learn.microsoft.com/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability).
 
-Pour tout supprimer : `azd down --purge`.
+To delete everything: `azd down --purge`.
 
-## Structure du dépôt
+## Repository layout
 
 ```
 src/orchestration_lab/
 ├── patterns/
-│   ├── p1_sequentiel.py     ← chaque fichier tient en une page : à lire en premier
+│   ├── p1_sequential.py     ← each file fits on one page: read these first
 │   ├── p2_concurrent.py
 │   ├── p3_group_chat.py
 │   ├── p4_handoff.py
 │   └── p5_magentic.py
-├── agents.py                ← les agents RH (instructions, outils)
-├── tools.py                 ← les outils métier (fiches, soldes, politiques, demandes)
-├── scenario/                ← les données fictives de Néolia
-├── config.py                ← le choix du fournisseur (demo, github, ollama, foundry)
-├── demo_client.py           ← le client scripté du mode démo
-├── affichage.py             ← l'affichage console (couleurs par agent)
-└── execution.py             ← l'exécution : flux d'événements, dialogue, traces
-infra/                       ← Bicep pour azd (Foundry, modèle, traces, rôle)
-tests/                       ← tests de bout en bout en mode démo
-docs/choisir-un-pattern.md   ← quel pattern pour quel besoin
+├── agents.py                ← the HR agents (instructions, tools)
+├── tools.py                 ← the business tools (records, balances, policies, requests)
+├── scenario/                ← Néolia's fictional data (policies in fr and en)
+├── i18n.py                  ← language selection (fr / en)
+├── config.py                ← provider selection (demo, github, ollama, foundry)
+├── demo_client.py           ← the scripted client used in demo mode
+├── display.py               ← console output (one colour per agent)
+├── runner.py                ← running a pattern: event stream, dialogue, tracing
+├── web.py                   ← the web page server (FastAPI + WebSocket)
+└── web/index.html           ← the teaching web page
+infra/                       ← Bicep for azd (Foundry, model, tracing, role)
+tests/                       ← end-to-end tests in demo mode, in both languages
+docs/choosing-a-pattern.md   ← which pattern for which need
 ```
 
-## Exercices pour aller plus loin
+## Going further
 
-1. **Séquentiel** : ajoutez un agent traducteur en fin de chaîne. Une ligne à modifier.
-2. **Concurrent** : remplacez l'agent de synthèse par un vote à la majorité, sans LLM.
-3. **Group chat** : remplacez `selection_func` par `orchestrator_agent=...`, pour qu'un LLM choisisse qui parle. Comparez le nombre de tours et les tokens consommés.
-4. **Handoff** : ajoutez un spécialiste « mutuelle » avec son propre outil, et vérifiez que l'accueil le trouve seul.
-5. **Magentic** : activez `enable_plan_review=True` pour valider le plan du manager avant son exécution (humain dans la boucle).
+1. **Sequential**: add a translator agent at the end of the chain. One line to change.
+2. **Concurrent**: replace the synthesis agent with a majority vote, without an LLM.
+3. **Group chat**: replace `selection_func` with `orchestrator_agent=...`, so an LLM chooses who speaks. Compare the number of rounds and the tokens used.
+4. **Handoff**: add a "health insurance" specialist with its own tool, and check that the front desk finds it on its own.
+5. **Magentic**: turn on `enable_plan_review=True` to approve the manager's plan before it runs (human in the loop).
 
-## Pièges que ce lab évite
+## Traps this lab avoids
 
-- **Un critère d'arrêt sur un mot-clé noyé dans le texte.** Une réponse « *not ready* » contient « ready ». Ici, le relecteur doit **commencer** sa réponse par « APPROUVÉ » (voir `approuve()` et son test).
-- **Un handoff simulé par un `if "status" in texte`.** Ici, les outils `handoff_to_<agent>` sont générés par le framework, et c'est le modèle qui décide de les appeler.
-- **Une démo Magentic qui bascule en silence sur une simulation.** Ici, si quelque chose échoue, l'erreur s'affiche.
-- **Des dépendances non épinglées.** Agent Framework évolue vite : les versions sont fixées dans `pyproject.toml`, et la CI hebdomadaire signale les casses.
+- **A stop criterion based on a keyword buried in the text.** An answer saying "*not ready*" contains "ready". Here, the reviewer must **start** its answer with "APPROVED" (see `is_approved()` and its test).
+- **A handoff faked with `if "status" in text`.** Here, the `handoff_to_<agent>` tools are generated by the framework, and the model decides to call them.
+- **A Magentic demo that silently falls back to a simulation.** Here, if something fails, the error is shown.
+- **Unpinned dependencies.** Agent Framework moves fast: versions are pinned in `pyproject.toml`, and the weekly CI flags breaking changes.
 
-## Ressources
+## Resources
 
 - [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)
-- [Patterns d'orchestration d'agents IA (Azure Architecture Center)](https://learn.microsoft.com/azure/architecture/ai-ml/guide/ai-agent-design-patterns)
+- [AI agent orchestration patterns (Azure Architecture Center)](https://learn.microsoft.com/azure/architecture/ai-ml/guide/ai-agent-design-patterns)
 - [Magentic-One (Microsoft Research)](https://www.microsoft.com/research/articles/magentic-one-a-generalist-multi-agent-system-for-solving-complex-tasks/)
-- [Rôles RBAC de Microsoft Foundry](https://learn.microsoft.com/azure/foundry/concepts/rbac-foundry)
+- [Microsoft Foundry RBAC roles](https://learn.microsoft.com/azure/foundry/concepts/rbac-foundry)
 
-## Licence
+## License
 
 MIT

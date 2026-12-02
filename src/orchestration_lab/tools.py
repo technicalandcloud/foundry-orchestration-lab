@@ -1,128 +1,175 @@
-"""Outils métier du scénario RH.
+"""HR business tools for the scenario.
 
-Ce sont de vraies fonctions Python qui lisent les données locales du dossier
-``scenario/``. Pas de faux appels web : ce que l'agent répond est vérifiable.
+These are real Python functions reading the local data in ``scenario/``. No fake
+web calls: whatever the agent answers can be checked.
+
+Tool names and descriptions are in English (the model reads them in either
+language); the results they return follow the current language.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import date, datetime
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Annotated
 
 from agent_framework import tool
 from pydantic import Field
 
+from .i18n import get_language, t, tr
+
 SCENARIO_DIR = Path(__file__).parent / "scenario"
 
-# Demandes de congés enregistrées pendant l'exécution (mémoire du processus).
-DEMANDES_ENREGISTREES: list[dict] = []
+# Policy topics. French aliases are accepted, since a French-speaking model may use them.
+TOPICS = ("leave", "rtt", "remote_work", "payroll", "onboarding", "equipment")
+TOPIC_ALIASES = {
+    "conges": "leave",
+    "conge": "leave",
+    "vacation": "leave",
+    "holiday": "leave",
+    "teletravail": "remote_work",
+    "remote": "remote_work",
+    "paie": "payroll",
+    "salaire": "payroll",
+    "salary": "payroll",
+    "materiel": "equipment",
+    "hardware": "equipment",
+    "integration": "onboarding",
+}
+
+# Leave requests submitted during the run (kept in process memory).
+SUBMITTED_REQUESTS: list[dict] = []
 
 
-@lru_cache
-def _employes() -> dict[str, dict]:
-    data = json.loads((SCENARIO_DIR / "employes.json").read_text(encoding="utf-8"))
-    return {e["matricule"]: e for e in data["employes"]}
+@cache
+def _employees() -> dict[str, dict]:
+    data = json.loads((SCENARIO_DIR / "employees.json").read_text(encoding="utf-8"))
+    return {e["id"]: e for e in data["employees"]}
 
 
-@lru_cache
-def _politiques() -> dict[str, str]:
-    texte = (SCENARIO_DIR / "politiques.md").read_text(encoding="utf-8")
+@cache
+def _policies(lang: str) -> dict[str, str]:
+    text = (SCENARIO_DIR / f"policies.{lang}.md").read_text(encoding="utf-8")
     sections: dict[str, str] = {}
-    for bloc in re.split(r"^## ", texte, flags=re.MULTILINE)[1:]:
-        titre, _, corps = bloc.partition("\n")
-        sections[titre.strip()] = corps.strip()
+    for block in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        title, _, body = block.partition("\n")
+        sections[title.strip()] = body.strip()
     return sections
 
 
-def _jours(n: int) -> str:
-    return f"{n} jour" if n <= 1 else f"{n} jours"
+def _normalize(text: str) -> str:
+    """Lower case, no accents, spaces and dashes as underscores."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[\s\-]+", "_", text.strip().lower())
 
 
-def _trouver_employe(identifiant: str) -> dict | None:
-    identifiant = identifiant.strip()
-    if identifiant.upper() in _employes():
-        return _employes()[identifiant.upper()]
-    for e in _employes().values():
-        if identifiant.lower() in e["nom"].lower():
+def _days(n: int) -> str:
+    return tr(f"{n} jour" if n <= 1 else f"{n} jours", f"{n} day" if n == 1 else f"{n} days")
+
+
+def _find_employee(identifier: str) -> dict | None:
+    identifier = identifier.strip()
+    if identifier.upper() in _employees():
+        return _employees()[identifier.upper()]
+    wanted = _normalize(identifier)
+    for e in _employees().values():
+        if wanted in _normalize(e["name"]):
             return e
     return None
 
 
+def _not_found(identifier: str) -> str:
+    return tr(f"Aucun employé trouvé pour « {identifier} ».", f"No employee found for '{identifier}'.")
+
+
 @tool
-def consulter_politique(
-    theme: Annotated[
+def get_policy(
+    topic: Annotated[
         str,
-        Field(description="Thème : conges, rtt, teletravail, paie, onboarding ou materiel"),
+        Field(description="Topic: leave, rtt, remote_work, payroll, onboarding or equipment"),
     ],
 ) -> str:
-    """Renvoie la politique RH officielle de Néolia sur un thème."""
-    sections = _politiques()
-    cle = theme.strip().lower().replace("é", "e").replace("è", "e").replace("ê", "e")
-    if cle in sections:
-        return sections[cle]
-    return f"Thème inconnu « {theme} ». Thèmes disponibles : {', '.join(sections)}."
-
-
-@tool
-def fiche_employe(
-    employe: Annotated[str, Field(description="Matricule (ex. E1001) ou nom de l'employé")],
-) -> str:
-    """Renvoie la fiche RH d'un employé : poste, service, manager, date d'entrée."""
-    e = _trouver_employe(employe)
-    if e is None:
-        return f"Aucun employé trouvé pour « {employe} »."
-    manager = _employes().get(e["manager"] or "", {}).get("nom", "aucun")
-    return (
-        f"{e['nom']} ({e['matricule']}), {e['poste']}, service {e['service']}. "
-        f"Manager : {manager}. Entrée : {e['date_entree']}." + (f" Statut : {e['statut']}." if e.get("statut") else "")
+    """Returns Néolia's official HR policy on a topic."""
+    sections = _policies(get_language())
+    key = _normalize(topic)
+    key = TOPIC_ALIASES.get(key, key)
+    if key in sections:
+        return sections[key]
+    return tr(
+        f"Thème inconnu « {topic} ». Thèmes disponibles : {', '.join(sections)}.",
+        f"Unknown topic '{topic}'. Available topics: {', '.join(sections)}.",
     )
 
 
 @tool
-def solde_conges(
-    employe: Annotated[str, Field(description="Matricule (ex. E1001) ou nom de l'employé")],
+def get_employee_record(
+    employee: Annotated[str, Field(description="Employee ID (e.g. E1001) or name")],
 ) -> str:
-    """Renvoie le solde de congés payés et de RTT d'un employé."""
-    e = _trouver_employe(employe)
+    """Returns an employee's HR record: job, department, manager, start date."""
+    e = _find_employee(employee)
     if e is None:
-        return f"Aucun employé trouvé pour « {employe} »."
-    return (
-        f"{e['nom']} : {_jours(e['conges_payes_restants'])} de congés payés "
-        f"et {_jours(e['rtt_restants'])} de RTT restants."
+        return _not_found(employee)
+    manager = _employees().get(e["manager"] or "", {}).get("name", tr("aucun", "none"))
+    status = t(e["status"]) if e.get("status") else None
+    return tr(
+        f"{e['name']} ({e['id']}), {t(e['job'])}, service {t(e['department'])}. "
+        f"Manager : {manager}. Entrée : {e['start_date']}." + (f" Statut : {status}." if status else ""),
+        f"{e['name']} ({e['id']}), {t(e['job'])}, {t(e['department'])} department. "
+        f"Manager: {manager}. Start date: {e['start_date']}." + (f" Status: {status}." if status else ""),
     )
 
 
 @tool
-def enregistrer_demande_conges(
-    employe: Annotated[str, Field(description="Matricule ou nom de l'employé")],
-    date_debut: Annotated[str, Field(description="Date de début au format AAAA-MM-JJ")],
-    nb_jours: Annotated[int, Field(description="Nombre de jours ouvrés demandés")],
+def get_leave_balance(
+    employee: Annotated[str, Field(description="Employee ID (e.g. E1001) or name")],
 ) -> str:
-    """Enregistre une demande de congés et la transmet au manager pour validation."""
-    e = _trouver_employe(employe)
+    """Returns an employee's remaining paid leave and RTT days."""
+    e = _find_employee(employee)
     if e is None:
-        return f"Aucun employé trouvé pour « {employe} »."
+        return _not_found(employee)
+    return tr(
+        f"{e['name']} : {_days(e['paid_leave_days'])} de congés payés et {_days(e['rtt_days'])} de RTT restants.",
+        f"{e['name']}: {_days(e['paid_leave_days'])} of paid leave and {_days(e['rtt_days'])} of RTT left.",
+    )
+
+
+@tool
+def submit_leave_request(
+    employee: Annotated[str, Field(description="Employee ID or name")],
+    start_date: Annotated[str, Field(description="Start date, format YYYY-MM-DD")],
+    days: Annotated[int, Field(description="Number of working days requested")],
+) -> str:
+    """Submits a leave request and sends it to the manager for approval."""
+    e = _find_employee(employee)
+    if e is None:
+        return _not_found(employee)
     try:
-        debut = datetime.strptime(date_debut, "%Y-%m-%d").date()
+        start = datetime.strptime(start_date, "%Y-%m-%d").date()
     except ValueError:
-        return "Date invalide : utilisez le format AAAA-MM-JJ."
-    if nb_jours > e["conges_payes_restants"]:
-        return f"Refusé : {nb_jours} jours demandés, mais seulement {e['conges_payes_restants']} jours de solde."
-    alerte = ""
-    if nb_jours > 5 and (debut - date.today()).days < 28:
-        alerte = " Attention : plus de 5 jours posés moins de 4 semaines avant, hors politique."
-    numero = f"DC-{len(DEMANDES_ENREGISTREES) + 1:04d}"
-    DEMANDES_ENREGISTREES.append(
-        {"numero": numero, "matricule": e["matricule"], "debut": date_debut, "jours": nb_jours}
-    )
-    return (
-        f"Demande {numero} enregistrée : {nb_jours} jours à partir du {date_debut} "
-        f"pour {e['nom']}, transmise au manager.{alerte}"
+        return tr("Date invalide : utilisez le format AAAA-MM-JJ.", "Invalid date: use the YYYY-MM-DD format.")
+    balance = e["paid_leave_days"]
+    if days > balance:
+        return tr(
+            f"Refusé : {days} jours demandés, mais seulement {balance} jours de solde.",
+            f"Rejected: {days} days requested, but only {balance} days left.",
+        )
+    warning = ""
+    if days > 5 and (start - date.today()).days < 28:
+        warning = tr(
+            " Attention : plus de 5 jours posés moins de 4 semaines avant, hors politique.",
+            " Warning: more than 5 days requested less than 4 weeks ahead, outside policy.",
+        )
+    number = f"{tr('DC', 'LR')}-{len(SUBMITTED_REQUESTS) + 1:04d}"
+    SUBMITTED_REQUESTS.append({"number": number, "employee": e["id"], "start": start_date, "days": days})
+    return tr(
+        f"Demande {number} enregistrée : {days} jours à partir du {start_date} pour {e['name']}, "
+        f"transmise au manager.{warning}",
+        f"Request {number} submitted: {days} days from {start_date} for {e['name']}, sent to the manager.{warning}",
     )
 
 
-OUTILS_RH = [consulter_politique, fiche_employe, solde_conges, enregistrer_demande_conges]
+HR_TOOLS = [get_policy, get_employee_record, get_leave_balance, submit_leave_request]

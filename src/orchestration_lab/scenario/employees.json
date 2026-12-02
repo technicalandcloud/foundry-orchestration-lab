@@ -1,0 +1,61 @@
+{
+  "company": "Néolia (fictional company)",
+  "employees": [
+    {
+      "id": "E1001",
+      "name": "Camille Martin",
+      "job": { "fr": "Développeuse cloud", "en": "Cloud developer" },
+      "department": { "fr": "IT", "en": "IT" },
+      "manager": "E1004",
+      "start_date": "2022-03-01",
+      "paid_leave_days": 18,
+      "rtt_days": 6,
+      "remote_days_per_week": 2
+    },
+    {
+      "id": "E1002",
+      "name": "Julien Bernard",
+      "job": { "fr": "Chargé de recrutement", "en": "Recruiter" },
+      "department": { "fr": "RH", "en": "HR" },
+      "manager": "E1005",
+      "start_date": "2019-09-16",
+      "paid_leave_days": 4,
+      "rtt_days": 1,
+      "remote_days_per_week": 1
+    },
+    {
+      "id": "E1003",
+      "name": "Sarah Lefèvre",
+      "job": { "fr": "Data analyst", "en": "Data analyst" },
+      "department": { "fr": "Data", "en": "Data" },
+      "manager": "E1004",
+      "start_date": "2026-12-07",
+      "paid_leave_days": 0,
+      "rtt_days": 0,
+      "remote_days_per_week": 0,
+      "status": { "fr": "arrivée prévue", "en": "starting soon" }
+    },
+    {
+      "id": "E1004",
+      "name": "Thomas Moreau",
+      "job": { "fr": "Responsable plateforme", "en": "Platform lead" },
+      "department": { "fr": "IT", "en": "IT" },
+      "manager": null,
+      "start_date": "2017-01-09",
+      "paid_leave_days": 22,
+      "rtt_days": 9,
+      "remote_days_per_week": 2
+    },
+    {
+      "id": "E1005",
+      "name": "Nadia Rousseau",
+      "job": { "fr": "DRH", "en": "HR director" },
+      "department": { "fr": "RH", "en": "HR" },
+      "manager": null,
+      "start_date": "2015-05-04",
+      "paid_leave_days": 12,
+      "rtt_days": 3,
+      "remote_days_per_week": 1
+    }
+  ]
+}

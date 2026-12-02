@@ -1,12 +1,12 @@
-# Écrit les valeurs du projet Foundry dans .env (les autres lignes sont conservées).
+# Writes the Foundry project values to .env (other lines are kept).
 $endpoint = azd env get-value FOUNDRY_PROJECT_ENDPOINT
-$modele = azd env get-value FOUNDRY_MODEL
-$lignes = @()
+$model = azd env get-value FOUNDRY_MODEL
+$lines = @()
 if (Test-Path .env) {
-    $lignes = Get-Content .env | Where-Object { $_ -notmatch '^(MODEL_PROVIDER|FOUNDRY_PROJECT_ENDPOINT|FOUNDRY_MODEL)=' }
+    $lines = Get-Content .env | Where-Object { $_ -notmatch '^(MODEL_PROVIDER|FOUNDRY_PROJECT_ENDPOINT|FOUNDRY_MODEL)=' }
 }
-$lignes += "MODEL_PROVIDER=foundry"
-$lignes += "FOUNDRY_PROJECT_ENDPOINT=$endpoint"
-$lignes += "FOUNDRY_MODEL=$modele"
-Set-Content -Path .env -Value $lignes -Encoding utf8
-Write-Host "✅ .env mis à jour : MODEL_PROVIDER=foundry, projet $endpoint"
+$lines += "MODEL_PROVIDER=foundry"
+$lines += "FOUNDRY_PROJECT_ENDPOINT=$endpoint"
+$lines += "FOUNDRY_MODEL=$model"
+Set-Content -Path .env -Value $lines -Encoding utf8
+Write-Host "✅ .env updated: MODEL_PROVIDER=foundry, project $endpoint"
