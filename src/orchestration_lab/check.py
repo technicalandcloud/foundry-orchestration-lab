@@ -218,6 +218,14 @@ def check_run(key: str, d: Display, errors: list[str], r: Result) -> None:
 
     elif key == "magentic":
         workers = agents & {"hr_analyst", "it_manager", "writer"}
+        if d.final_result.startswith("Workflow terminated due to reaching maximum"):
+            r.fail(
+                tr(
+                    "limite de tours atteinte : le manager n'a jamais jugé la tâche terminée",
+                    "round limit reached: the manager never considered the task done",
+                )
+            )
+            return
         if not workers:
             r.fail(tr("le manager n'a délégué à personne", "the manager delegated to nobody"))
         elif len(workers) < 3:

@@ -77,3 +77,14 @@ def test_answer_in_the_wrong_language_warns():
     )
     check.check_run("concurrent", d, [], r)
     assert r.status == check.WARN
+
+
+def test_magentic_hitting_the_round_limit_fails():
+    set_language("fr")
+    r = check.Result("x", "fr", "magentic")
+    d = _display(
+        ["hr_analyst", "it_manager", "writer", "magentic_manager"],
+        result="Workflow terminated due to reaching maximum round count.",
+    )
+    check.check_run("magentic", d, [], r)
+    assert r.status == check.FAIL and "limite" in r.notes[0]

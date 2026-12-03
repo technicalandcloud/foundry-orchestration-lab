@@ -365,7 +365,7 @@ class _DemoChatClientRaw(BaseChatClient):
                 },
                 ensure_ascii=False,
             )
-        if "We have completed the task" in prompt:
+        if "We have completed the task" in prompt or "Nous avons terminé la tâche" in prompt:
             return t(MAGENTIC_FINAL)
         # Initial plan (or plan update)
         return tr(

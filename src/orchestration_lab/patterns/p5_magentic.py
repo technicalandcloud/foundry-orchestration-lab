@@ -15,6 +15,7 @@ for open-ended tasks, and the least predictable.
 from agent_framework.orchestrations import MagenticBuilder
 
 from .. import agents as A
+from ..i18n import t
 
 NAME = {"fr": "Magentic", "en": "Magentic"}
 DESCRIPTION = {
@@ -29,11 +30,27 @@ TASK = {
 }
 
 
+MAX_ROUNDS = 10  # cost guardrail
+# The framework's prompts are in English. The final answer is the one the user reads,
+# so we ask for it in the lab's language. (The demo client recognises both versions.)
+FINAL_ANSWER_PROMPT = {
+    "fr": "Nous travaillons sur la demande suivante :\n{task}\n\n"
+    "Nous avons terminé la tâche. Les messages ci-dessus contiennent le travail de l'équipe.\n\n"
+    "À partir de ces informations, rédige la réponse finale à la demande d'origine, "
+    "en t'adressant directement à l'utilisateur. Réponds en français.",
+    "en": "We are working on the following request:\n{task}\n\n"
+    "We have completed the task. The messages above contain the team's work.\n\n"
+    "Based on this information, write the final answer to the original request, "
+    "speaking directly to the user. Answer in English.",
+}
+
+
 def build(p):
     return MagenticBuilder(
         participants=[A.hr_analyst(p), A.it_manager(p), A.writer(p)],
         manager_agent=A.magentic_manager(p),
-        max_round_count=10,  # cost guardrail: 10 rounds maximum
+        final_answer_prompt=t(FINAL_ANSWER_PROMPT),
+        max_round_count=MAX_ROUNDS,  # cost guardrail: 10 rounds maximum
         max_stall_count=2,  # re-plan after 2 rounds without progress
         intermediate_output_from="all",
     ).build()

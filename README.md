@@ -268,6 +268,7 @@ This deletes everything `azd up` created. Run it when you're done, so nothing is
 | Symptom | Fix |
 |---|---|
 | `The 'location' property must be specified` | No region was recorded: `azd env set AZURE_LOCATION swedencentral`, then `azd up` again. |
+| `RequestConflict: Another operation is in progress` | Two operations hit the Foundry resource at once. Run `azd up` again: what already exists is kept. |
 | `Missing variable FOUNDRY_PROJECT_ENDPOINT` | `azd up` did not finish, or `.env` was not written. `azd env get-values` shows the values; copy them into `.env`. |
 | 401 or 403 right after `azd up` | The role takes a few minutes to propagate. Wait 5 minutes, check that `az login` uses the same account, then try again. |
 | `azd up` fails on the role assignment | Your account cannot assign roles on the subscription: ask for *Role Based Access Control Administrator*, or ask an admin to run `azd up`. |

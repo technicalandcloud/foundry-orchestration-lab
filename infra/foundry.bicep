@@ -47,18 +47,9 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   }
 }
 
-resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
-  parent: foundry
-  name: projectName
-  location: location
-  tags: tags
-  identity: { type: 'SystemAssigned' }
-  properties: {
-    displayName: 'Multi-agent orchestration lab'
-    description: 'The 5 orchestration patterns of Microsoft Agent Framework'
-  }
-}
-
+// The model deployment and the project are both children of the Foundry account, and
+// the account accepts only one operation at a time ("RequestConflict: another operation
+// is in progress"). So the project waits for the deployment instead of running in parallel.
 resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: foundry
   name: modelName
@@ -73,6 +64,19 @@ resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01
       version: modelVersion
     }
   }
+}
+
+resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
+  parent: foundry
+  name: projectName
+  location: location
+  tags: tags
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    displayName: 'Multi-agent orchestration lab'
+    description: 'The 5 orchestration patterns of Microsoft Agent Framework'
+  }
+  dependsOn: [deployment]
 }
 
 // Connects Application Insights to the project: traces show up in the Foundry portal.

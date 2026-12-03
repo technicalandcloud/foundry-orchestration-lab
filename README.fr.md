@@ -270,6 +270,7 @@ Cette commande supprime tout ce que `azd up` a créé. Lancez-la quand vous avez
 | Symptôme | Solution |
 |---|---|
 | `The 'location' property must be specified` | Aucune région n'a été enregistrée : `azd env set AZURE_LOCATION swedencentral`, puis relancez `azd up`. |
+| `RequestConflict: Another operation is in progress` | Deux opérations ont visé la ressource Foundry en même temps. Relancez `azd up` : ce qui existe déjà est conservé. |
 | `Variable FOUNDRY_PROJECT_ENDPOINT manquante` | `azd up` n'est pas allé au bout, ou le `.env` n'a pas été écrit. `azd env get-values` affiche les valeurs : copiez-les dans le `.env`. |
 | Erreur 401 ou 403 juste après `azd up` | Le rôle met quelques minutes à se propager. Attendez 5 minutes, vérifiez que `az login` utilise le même compte, puis réessayez. |
 | `azd up` échoue sur l'attribution du rôle | Votre compte ne peut pas attribuer de rôles sur l'abonnement : demandez le rôle *Administrateur du contrôle d'accès en fonction du rôle*, ou faites lancer `azd up` par un administrateur. |

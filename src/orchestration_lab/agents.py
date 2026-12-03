@@ -272,7 +272,15 @@ def magentic_manager(p: Provider) -> Agent:
             "Magentic orchestrator: plans, delegates, tracks progress.",
         ),
         tr(
-            "Tu coordonnes une équipe d'agents RH. Rédige tes plans et ta réponse finale en français.",
-            "You coordinate a team of HR agents. Write your plans and final answer in English.",
+            "Tu coordonnes une équipe d'agents RH. Rédige tes plans et ta réponse finale en français. "
+            "Délègue chaque étape une seule fois : les faits (analyste RH), le matériel et les accès "
+            "(responsable IT), puis le plan rédigé (rédacteur). Dès que le rédacteur a livré un plan "
+            "qui couvre J-10 à J+30 avec le matériel et les accès, considère la demande satisfaite : "
+            "ne demande pas de retouches de forme.",
+            "You coordinate a team of HR agents. Write your plans and final answer in English. "
+            "Delegate each step only once: the facts (HR analyst), equipment and access (IT manager), "
+            "then the written plan (writer). As soon as the writer has delivered a plan covering D-10 "
+            "to D+30 with equipment and access, consider the request satisfied: do not ask for "
+            "cosmetic changes.",
         ),
     )
