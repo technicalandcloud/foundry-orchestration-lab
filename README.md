@@ -32,12 +32,32 @@ To pick the right pattern for your need: [docs/choosing-a-pattern.md](docs/choos
 
 You need Python 3.11 or later.
 
+**Windows** (Command Prompt or PowerShell):
+
+```bat
+git clone https://github.com/technicalandcloud/foundry-orchestration-lab.git
+cd foundry-orchestration-lab
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e .
+```
+
+**macOS / Linux**:
+
 ```bash
 git clone https://github.com/technicalandcloud/foundry-orchestration-lab.git
 cd foundry-orchestration-lab
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e .
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+```
 
+> Use `python -m pip`, not plain `pip`: it guarantees the lab is installed in the
+> environment you just activated. Otherwise you may get `No module named orchestration_lab`.
+
+Then, on every system:
+
+```bash
 python -m orchestration_lab --list
 python -m orchestration_lab sequential
 python -m orchestration_lab all
