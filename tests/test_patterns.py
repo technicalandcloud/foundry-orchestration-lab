@@ -93,6 +93,21 @@ def test_tool_rejects_insufficient_balance(lang):
     assert result.startswith({"fr": "Refusé", "en": "Rejected"}[lang])
 
 
+def test_balance_follows_submitted_requests(lang):
+    tools.reset_requests()
+    tools.submit_leave_request.func("E1002", "2027-02-15", 3)
+    result = tools.submit_leave_request.func("E1002", "2027-02-18", 1, "rtt")
+    balance = tools.get_leave_balance.func("E1002")
+    expected = {"fr": "1 jour de congés payés et 0 jour de RTT", "en": "1 day of paid leave and 0 days of RTT"}[lang]
+    assert expected in result
+    assert expected in balance
+    assert tools.submit_leave_request.func("E1002", "2027-03-01", 1, "rtt").startswith(
+        {"fr": "Refusé", "en": "Rejected"}[lang]
+    )
+    tools.reset_requests()
+    assert "4" in tools.get_leave_balance.func("E1002")
+
+
 def test_tool_unknown_topic(lang):
     assert {"fr": "Thèmes disponibles", "en": "Available topics"}[lang] in tools.get_policy.func("canteen")
 

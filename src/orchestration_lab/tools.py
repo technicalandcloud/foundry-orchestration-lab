@@ -123,18 +123,40 @@ def get_employee_record(
     )
 
 
+LEAVE_TYPES = ("paid_leave", "rtt")
+
+
+def reset_requests() -> None:
+    """Forgets the requests of the previous run, so each run starts from the scenario balances."""
+    SUBMITTED_REQUESTS.clear()
+
+
+def _remaining(e: dict) -> dict[str, int]:
+    """Scenario balance minus the requests already submitted during this run."""
+    left = {"paid_leave": e["paid_leave_days"], "rtt": e["rtt_days"]}
+    for r in SUBMITTED_REQUESTS:
+        if r["employee"] == e["id"]:
+            left[r["type"]] -= r["days"]
+    return left
+
+
+def _balance_text(e: dict) -> str:
+    left = _remaining(e)
+    return tr(
+        f"{_days(left['paid_leave'])} de congés payés et {_days(left['rtt'])} de RTT",
+        f"{_days(left['paid_leave'])} of paid leave and {_days(left['rtt'])} of RTT",
+    )
+
+
 @tool
 def get_leave_balance(
     employee: Annotated[str, Field(description="Employee ID (e.g. E1001) or name")],
 ) -> str:
-    """Returns an employee's remaining paid leave and RTT days."""
+    """Returns an employee's remaining paid leave and RTT days, after the requests already submitted."""
     e = _find_employee(employee)
     if e is None:
         return _not_found(employee)
-    return tr(
-        f"{e['name']} : {_days(e['paid_leave_days'])} de congés payés et {_days(e['rtt_days'])} de RTT restants.",
-        f"{e['name']}: {_days(e['paid_leave_days'])} of paid leave and {_days(e['rtt_days'])} of RTT left.",
-    )
+    return tr(f"{e['name']} : {_balance_text(e)} restants.", f"{e['name']}: {_balance_text(e)} left.")
 
 
 @tool
@@ -142,20 +164,23 @@ def submit_leave_request(
     employee: Annotated[str, Field(description="Employee ID or name")],
     start_date: Annotated[str, Field(description="Start date, format YYYY-MM-DD")],
     days: Annotated[int, Field(description="Number of working days requested")],
+    leave_type: Annotated[str, Field(description="paid_leave or rtt")] = "paid_leave",
 ) -> str:
-    """Submits a leave request and sends it to the manager for approval."""
+    """Submits a paid leave or RTT request, sends it to the manager and returns the new balance."""
     e = _find_employee(employee)
     if e is None:
         return _not_found(employee)
+    kind = "rtt" if "rtt" in _normalize(leave_type) else "paid_leave"
+    label = tr("RTT" if kind == "rtt" else "congés payés", "RTT" if kind == "rtt" else "paid leave")
     try:
         start = datetime.strptime(start_date, "%Y-%m-%d").date()
     except ValueError:
         return tr("Date invalide : utilisez le format AAAA-MM-JJ.", "Invalid date: use the YYYY-MM-DD format.")
-    balance = e["paid_leave_days"]
+    balance = _remaining(e)[kind]
     if days > balance:
         return tr(
-            f"Refusé : {days} jours demandés, mais seulement {balance} jours de solde.",
-            f"Rejected: {days} days requested, but only {balance} days left.",
+            f"Refusé : {days} jours de {label} demandés, mais seulement {balance} jours de solde.",
+            f"Rejected: {days} days of {label} requested, but only {balance} days left.",
         )
     warning = ""
     if days > 5 and (start - date.today()).days < 28:
@@ -164,11 +189,12 @@ def submit_leave_request(
             " Warning: more than 5 days requested less than 4 weeks ahead, outside policy.",
         )
     number = f"{tr('DC', 'LR')}-{len(SUBMITTED_REQUESTS) + 1:04d}"
-    SUBMITTED_REQUESTS.append({"number": number, "employee": e["id"], "start": start_date, "days": days})
+    SUBMITTED_REQUESTS.append({"number": number, "employee": e["id"], "type": kind, "start": start_date, "days": days})
     return tr(
-        f"Demande {number} enregistrée : {days} jours à partir du {start_date} pour {e['name']}, "
-        f"transmise au manager.{warning}",
-        f"Request {number} submitted: {days} days from {start_date} for {e['name']}, sent to the manager.{warning}",
+        f"Demande {number} enregistrée : {_days(days)} de {label} à partir du {start_date} pour {e['name']}, "
+        f"transmise au manager. Nouveau solde : {_balance_text(e)}.{warning}",
+        f"Request {number} submitted: {_days(days)} of {label} from {start_date} for {e['name']}, "
+        f"sent to the manager. New balance: {_balance_text(e)}.{warning}",
     )
 
 

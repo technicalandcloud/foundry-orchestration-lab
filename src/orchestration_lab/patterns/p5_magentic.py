@@ -44,11 +44,21 @@ FINAL_ANSWER_PROMPT = {
     "speaking directly to the user. Answer in English.",
 }
 
+# The plan shown to the user (task ledger) is a template filled by the framework.
+# Same placeholders as the framework's own version, in the lab's language.
+TASK_LEDGER_PROMPT = {
+    "fr": "Demande à traiter :\n\n{task}\n\n\nÉquipe réunie pour y répondre :\n\n{team}\n\n\n"
+    "Faits de départ :\n\n{facts}\n\n\nPlan à suivre :\n\n{plan}\n",
+    "en": "Request to address:\n\n{task}\n\n\nTeam assembled to answer it:\n\n{team}\n\n\n"
+    "Initial facts:\n\n{facts}\n\n\nPlan to follow:\n\n{plan}\n",
+}
+
 
 def build(p):
     return MagenticBuilder(
         participants=[A.hr_analyst(p), A.it_manager(p), A.writer(p)],
         manager_agent=A.magentic_manager(p),
+        task_ledger_full_prompt=t(TASK_LEDGER_PROMPT),
         final_answer_prompt=t(FINAL_ANSWER_PROMPT),
         max_round_count=MAX_ROUNDS,  # cost guardrail: 10 rounds maximum
         max_stall_count=2,  # re-plan after 2 rounds without progress

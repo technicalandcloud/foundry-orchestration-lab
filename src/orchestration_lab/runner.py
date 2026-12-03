@@ -12,6 +12,7 @@ from rich.prompt import Prompt
 from .config import Provider
 from .display import Display, console, title
 from .i18n import t, tr
+from .tools import reset_requests
 
 
 async def enable_tracing(p: Provider) -> None:
@@ -63,6 +64,7 @@ async def run_pattern(
     if verbose:
         title(f"{t(module.NAME)}  ·  {tr('fournisseur :', 'provider:')} {p.name}", t(module.DESCRIPTION), task)
 
+    reset_requests()
     workflow = module.build(p)
     display = Display(verbose=verbose, listener=listener)
     replies = list(user_replies)

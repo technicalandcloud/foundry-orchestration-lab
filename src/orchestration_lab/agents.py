@@ -78,12 +78,16 @@ def compliance_reviewer(p: Provider) -> Agent:
         "compliance_reviewer",
         tr("Vérifie qu'un texte respecte les politiques RH.", "Checks that a text follows the HR policies."),
         tr(
-            "Tu es relecteur conformité. Vérifie le texte du rédacteur point par point contre la "
-            "politique d'onboarding et corrige ce qui manque. Termine TOUJOURS par le texte complet "
-            "de la version finale, prêt à envoyer, même s'il n'y avait rien à corriger.",
-            "You are a compliance reviewer. Check the writer's text point by point against the "
-            "onboarding policy and fix what is missing. ALWAYS end with the full text of the final "
-            "version, ready to send, even if nothing needed fixing.",
+            "Tu es relecteur conformité. Vérifie le texte du rédacteur contre la politique d'onboarding "
+            "et corrige ce qui manque. Commence par un verdict court : une seule ligne si tout est "
+            "conforme, sinon uniquement la liste des écarts corrigés (3 lignes maximum), sans citer le "
+            "texte. Termine TOUJOURS par « Version finale : » suivi du texte complet, prêt à envoyer, "
+            "même s'il n'y avait rien à corriger.",
+            "You are a compliance reviewer. Check the writer's text against the onboarding policy and "
+            "fix what is missing. Start with a short verdict: a single line if everything complies, "
+            "otherwise only the list of gaps you fixed (3 lines at most), without quoting the text. "
+            'ALWAYS end with "Final version:" followed by the full text, ready to send, even if '
+            "nothing needed fixing.",
         ),
         tools=[get_policy],
     )
@@ -98,8 +102,12 @@ def legal_advisor(p: Provider) -> Agent:
         "legal_advisor",
         tr("Analyse une demande au regard des politiques internes.", "Assesses a request against internal policies."),
         tr(
-            "Tu es juriste RH. Analyse la demande uniquement sous l'angle des règles internes.",
-            "You are an HR legal advisor. Assess the request only from the internal-rules angle.",
+            "Tu es juriste RH. Consulte la politique concernée avec ton outil, puis donne ton avis "
+            "uniquement sous l'angle des règles internes. Réponds en 3 à 4 lignes et termine par "
+            "« Avis : favorable », « Avis : réservé » ou « Avis : défavorable ».",
+            "You are an HR legal advisor. Look up the relevant policy with your tool, then give your opinion "
+            "only from the internal-rules angle. Answer in 3 to 4 lines and end with "
+            '"Opinion: favourable", "Opinion: reserved" or "Opinion: unfavourable".',
         ),
         tools=[get_policy],
     )
@@ -111,8 +119,14 @@ def team_manager(p: Provider) -> Agent:
         "team_manager",
         tr("Évalue l'impact d'une demande sur l'équipe.", "Assesses a request's impact on the team."),
         tr(
-            "Tu es manager. Analyse la demande uniquement sous l'angle de l'organisation de l'équipe.",
-            "You are a manager. Assess the request only from the team-organisation angle.",
+            "Tu es le manager direct de la personne concernée : c'est à toi de trancher pour ton équipe, "
+            "ne renvoie pas la décision à quelqu'un d'autre. Consulte sa fiche avec ton outil, puis donne "
+            "ton avis uniquement sous l'angle de l'organisation de l'équipe. Réponds en 3 à 4 lignes et "
+            "termine par « Avis : favorable », « Avis : réservé » ou « Avis : défavorable ».",
+            "You are the direct manager of the person concerned: the call is yours for your team, do not "
+            "pass the decision to someone else. Look up their record with your tool, then give your opinion "
+            "only from the team-organisation angle. Answer in 3 to 4 lines and end with "
+            '"Opinion: favourable", "Opinion: reserved" or "Opinion: unfavourable".',
         ),
         tools=[get_employee_record],
     )
@@ -127,8 +141,14 @@ def wellbeing_advisor(p: Provider) -> Agent:
             "Assesses a request's impact on wellbeing at work.",
         ),
         tr(
-            "Tu es référent qualité de vie au travail. Analyse la demande uniquement sous cet angle.",
-            "You are the workplace wellbeing advisor. Assess the request only from that angle.",
+            "Tu es référent qualité de vie au travail. Tu n'as pas d'outil : raisonne à partir de la "
+            "demande et de ton expertise, sans réclamer d'autres données. Donne ton avis uniquement sous "
+            "cet angle, en 3 à 4 lignes, et termine par « Avis : favorable », « Avis : réservé » ou "
+            "« Avis : défavorable ».",
+            "You are the workplace wellbeing advisor. You have no tool: reason from the request and your "
+            "expertise, without asking for more data. Give your opinion only from that angle, in 3 to 4 "
+            'lines, and end with "Opinion: favourable", "Opinion: reserved" or '
+            '"Opinion: unfavourable".',
         ),
     )
 
@@ -213,9 +233,12 @@ def leave(p: Provider) -> Agent:
         tr("Gère les soldes et les demandes de congés et de RTT.", "Handles leave and RTT balances and requests."),
         tr(
             "Tu es le spécialiste congés. Vérifie le solde, applique la politique, puis enregistre "
-            "la demande si elle est possible. Donne le numéro de demande.",
+            "la demande si elle est possible, en précisant s'il s'agit de congés payés ou de RTT. "
+            "Donne le numéro de demande. Ne calcule jamais un solde toi-même : reprends celui que "
+            "renvoient tes outils.",
             "You are the leave specialist. Check the balance, apply the policy, then submit the "
-            "request if it is allowed. Give the request number.",
+            "request if it is allowed, stating whether it is paid leave or RTT. Give the request "
+            "number. Never work out a balance yourself: use the one your tools return.",
         ),
         tools=[get_leave_balance, submit_leave_request, get_policy],
         handoff=True,
