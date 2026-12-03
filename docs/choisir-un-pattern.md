@@ -34,7 +34,7 @@ souvent un Magentic mal cadré.
 | Coût en tokens | Faible | Moyen | Élevé (croît à chaque tour) | Faible à moyen | Le plus élevé |
 | Prévisibilité | ★★★★★ | ★★★★☆ | ★★★☆☆ | ★★☆☆☆ | ★☆☆☆☆ |
 | Risque principal | Une erreur se propage | Avis contradictoires à fusionner | Tourne en rond sans critère d'arrêt | Mauvais routage, boucles de transfert | Dérive, coût, débogage difficile |
-| Garde-fou dans ce lab | Relecteur en fin de chaîne | Agent de synthèse | « APPROUVÉ » + 6 tours maximum | Retour à l'accueil possible | 10 tours max, replanification après 2 tours sans progrès |
+| Garde-fou dans ce lab | Relecteur en fin de chaîne | Agent de synthèse | « APPROUVÉ » + 8 tours maximum | Retour à l'accueil possible | 10 tours max, replanification après 2 tours sans progrès |
 
 ## La nuance qui piège tout le monde : group chat ou handoff ?
 

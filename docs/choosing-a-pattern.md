@@ -34,7 +34,7 @@ often beats a poorly scoped Magentic one.
 | Token cost | Low | Medium | High (grows every round) | Low to medium | The highest |
 | Predictability | ★★★★★ | ★★★★☆ | ★★★☆☆ | ★★☆☆☆ | ★☆☆☆☆ |
 | Main risk | An error propagates | Conflicting opinions to merge | Loops without a stop criterion | Wrong routing, handoff loops | Drift, cost, hard debugging |
-| Guardrail in this lab | Reviewer at the end of the chain | Synthesis agent | "APPROVED" + 6 rounds maximum | Can go back to the front desk | 10 rounds max, re-plans after 2 rounds without progress |
+| Guardrail in this lab | Reviewer at the end of the chain | Synthesis agent | "APPROVED" + 8 rounds maximum | Can go back to the front desk | 10 rounds max, re-plans after 2 rounds without progress |
 
 ## The distinction that trips everyone up: group chat or handoff?
 

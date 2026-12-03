@@ -64,7 +64,7 @@ python -m orchestration_lab --check --provider all
 |---|---|
 | Séquentiel | Les trois agents ont parlé dans l'ordre prévu ; l'analyste a utilisé ses outils |
 | Concurrent | Les trois experts ont répondu, et une synthèse est sortie |
-| Group chat | Le relecteur a approuvé avant la limite de 6 tours |
+| Group chat | Le relecteur a approuvé avant la limite de 8 tours |
 | Handoff | L'accueil a transféré vers `leave`, qui a enregistré la demande |
 | Magentic | Le manager a délégué aux trois agents et a terminé |
 | Tous | Aucune erreur, un résultat final, une réponse dans la langue demandée |

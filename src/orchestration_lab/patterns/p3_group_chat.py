@@ -1,6 +1,6 @@
 """3. Group chat: a writer and a reviewer iterate until approval.
 
-job_ad_writer ⇄ inclusion_reviewer   (until "APPROVED" / « APPROUVÉ », or 6 rounds)
+job_ad_writer ⇄ inclusion_reviewer   (until "APPROVED" / « APPROUVÉ », or 8 rounds)
 
 Every participant sees the whole conversation. An orchestrator picks who speaks
 (here, a simple alternation) and when to stop.
@@ -16,8 +16,8 @@ from .. import agents as A
 
 NAME = {"fr": "Group chat", "en": "Group chat"}
 DESCRIPTION = {
-    "fr": "Maker-checker : rédacteur ⇄ relecteur, jusqu'à « APPROUVÉ » (6 tours maximum).",
-    "en": "Maker-checker: writer ⇄ reviewer, until 'APPROVED' (6 rounds maximum).",
+    "fr": "Maker-checker : rédacteur ⇄ relecteur, jusqu'à « APPROUVÉ » (8 tours maximum).",
+    "en": "Maker-checker: writer ⇄ reviewer, until 'APPROVED' (8 rounds maximum).",
 }
 TASK = {
     "fr": "Rédige l'offre d'emploi du poste de data analyst de l'équipe Data. "
@@ -25,7 +25,7 @@ TASK = {
     "en": "Write the job ad for the data analyst role in the Data team. "
     "It must be inclusive and consistent with our remote-work policy.",
 }
-MAX_ROUNDS = 6
+MAX_ROUNDS = 8  # 4 writer/reviewer exchanges
 RESULT_AGENT = "job_ad_writer"  # the deliverable is the latest version of the ad
 APPROVAL_WORDS = ("APPROVED", "APPROUV")  # « APPROUVÉ » in French
 

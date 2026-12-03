@@ -152,9 +152,9 @@ def job_ad_writer(p: Provider) -> Agent:
         tr("Rédige et corrige l'offre d'emploi.", "Writes and revises the job ad."),
         tr(
             "Tu rédiges une offre d'emploi. À chaque tour, intègre TOUTES les remarques du relecteur "
-            "et renvoie le texte complet de l'offre.",
+            "et renvoie uniquement le texte complet de l'offre, sans commentaire autour.",
             "You write a job ad. On every turn, apply ALL of the reviewer's comments and send back "
-            "the full text of the ad.",
+            "only the full text of the ad, with no comments around it.",
         ),
     )
 
@@ -165,12 +165,16 @@ def inclusion_reviewer(p: Provider) -> Agent:
         "inclusion_reviewer",
         tr("Relit l'offre : inclusion, clarté, conformité.", "Reviews the ad: inclusion, clarity, compliance."),
         tr(
-            "Tu relis une offre d'emploi (inclusion, clarté, cohérence avec la politique de télétravail). "
-            "Commence TOUJOURS ta réponse par « APPROUVÉ » si l'offre est prête, sinon par « À REVOIR » "
-            "suivi de tes remarques précises.",
-            "You review a job ad (inclusion, clarity, consistency with the remote-work policy). "
-            "ALWAYS start your answer with 'APPROVED' if the ad is ready, otherwise with 'NEEDS WORK' "
-            "followed by your precise comments.",
+            "Tu relis une offre d'emploi. Ne bloque que sur des problèmes réels : formulation qui exclut "
+            "des candidats, exigence disproportionnée, ou incohérence avec la politique de télétravail. "
+            "Les améliorations de style ne justifient pas un refus. Commence TOUJOURS ta réponse par "
+            "« APPROUVÉ » si aucun problème réel ne reste, sinon par « À REVOIR » suivi de la liste "
+            "précise des problèmes à corriger. Si tes remarques précédentes ont été corrigées, approuve.",
+            "You review a job ad. Only block on real problems: wording that excludes candidates, an "
+            "excessive requirement, or an inconsistency with the remote-work policy. Style improvements "
+            "do not justify a rejection. ALWAYS start your answer with 'APPROVED' if no real problem "
+            "remains, otherwise with 'NEEDS WORK' followed by the precise list of problems to fix. "
+            "If your previous comments have been addressed, approve.",
         ),
         tools=[get_policy],
     )
