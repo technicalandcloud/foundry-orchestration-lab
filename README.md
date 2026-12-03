@@ -218,10 +218,10 @@ From the repository folder:
 azd up
 ```
 
-`azd` asks three questions:
+`azd` asks a few questions:
 1. **Environment name**: anything short, e.g. `orchestration-lab`. It names the resource group `rg-orchestration-lab`.
-2. **Subscription**: pick yours.
-3. **Location**, if asked: **Sweden Central** (the default in the template), where the model is available.
+2. **Tenant** (if your account has several) and **subscription**: pick yours.
+3. **Location**: pick **Sweden Central** (`swedencentral`), where the model is available.
 
 It then creates:
 - a **Foundry** resource and a **project**;
@@ -267,6 +267,7 @@ This deletes everything `azd up` created. Run it when you're done, so nothing is
 
 | Symptom | Fix |
 |---|---|
+| `The 'location' property must be specified` | No region was recorded: `azd env set AZURE_LOCATION swedencentral`, then `azd up` again. |
 | `Missing variable FOUNDRY_PROJECT_ENDPOINT` | `azd up` did not finish, or `.env` was not written. `azd env get-values` shows the values; copy them into `.env`. |
 | 401 or 403 right after `azd up` | The role takes a few minutes to propagate. Wait 5 minutes, check that `az login` uses the same account, then try again. |
 | `azd up` fails on the role assignment | Your account cannot assign roles on the subscription: ask for *Role Based Access Control Administrator*, or ask an admin to run `azd up`. |

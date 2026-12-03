@@ -15,8 +15,10 @@ targetScope = 'subscription'
 @description('azd environment name, used to name the resources.')
 param environmentName string
 
-@description('Azure region. The model must be available there in GlobalStandard.')
-param location string = 'swedencentral'
+@minLength(1)
+@description('Azure region, asked by azd on the first "azd up". Pick one where the model is available in GlobalStandard (e.g. swedencentral).')
+@metadata({ azd: { type: 'location' } })
+param location string
 
 @description('Model to deploy.')
 param modelName string = 'gpt-5.4-mini'

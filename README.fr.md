@@ -220,10 +220,10 @@ Depuis le dossier du dépôt :
 azd up
 ```
 
-`azd` pose trois questions :
+`azd` pose quelques questions :
 1. **Nom de l'environnement** : un nom court, par exemple `orchestration-lab`. Il donne son nom au groupe de ressources `rg-orchestration-lab`.
-2. **Abonnement** : choisissez le vôtre.
-3. **Région**, si elle est demandée : **Sweden Central** (la valeur par défaut du modèle), où le modèle est disponible.
+2. **Tenant** (si votre compte en a plusieurs) et **abonnement** : choisissez les vôtres.
+3. **Région** : choisissez **Sweden Central** (`swedencentral`), où le modèle est disponible.
 
 Il crée ensuite :
 - une ressource **Foundry** et un **projet** ;
@@ -269,6 +269,7 @@ Cette commande supprime tout ce que `azd up` a créé. Lancez-la quand vous avez
 
 | Symptôme | Solution |
 |---|---|
+| `The 'location' property must be specified` | Aucune région n'a été enregistrée : `azd env set AZURE_LOCATION swedencentral`, puis relancez `azd up`. |
 | `Variable FOUNDRY_PROJECT_ENDPOINT manquante` | `azd up` n'est pas allé au bout, ou le `.env` n'a pas été écrit. `azd env get-values` affiche les valeurs : copiez-les dans le `.env`. |
 | Erreur 401 ou 403 juste après `azd up` | Le rôle met quelques minutes à se propager. Attendez 5 minutes, vérifiez que `az login` utilise le même compte, puis réessayez. |
 | `azd up` échoue sur l'attribution du rôle | Votre compte ne peut pas attribuer de rôles sur l'abonnement : demandez le rôle *Administrateur du contrôle d'accès en fonction du rôle*, ou faites lancer `azd up` par un administrateur. |
