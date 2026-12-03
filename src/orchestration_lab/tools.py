@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from contextvars import ContextVar
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
@@ -21,6 +22,7 @@ from agent_framework import tool
 from pydantic import Field
 
 from .i18n import get_language, t, tr
+from .scenario_dates import ARRIVAL
 
 SCENARIO_DIR = Path(__file__).parent / "scenario"
 
@@ -41,13 +43,27 @@ TOPIC_ALIASES = {
     "integration": "onboarding",
 }
 
-# Leave requests submitted during the run (kept in process memory).
-SUBMITTED_REQUESTS: list[dict] = []
+# Leave requests submitted during the run (kept in memory). A context variable, like the
+# language: two runs at the same time (two tabs of the web page) each have their own list.
+_submitted: ContextVar[list[dict] | None] = ContextVar("submitted_requests", default=None)
+
+
+def submitted_requests() -> list[dict]:
+    """This run's requests (created on first use)."""
+    requests = _submitted.get()
+    if requests is None:
+        requests = []
+        _submitted.set(requests)
+    return requests
 
 
 @cache
 def _employees() -> dict[str, dict]:
     data = json.loads((SCENARIO_DIR / "employees.json").read_text(encoding="utf-8"))
+    for e in data["employees"]:
+        # The new joiner's start date is relative to today (see scenario_dates.py).
+        if e["start_date"] == "scenario:arrival":
+            e["start_date"] = ARRIVAL.isoformat()
     return {e["id"]: e for e in data["employees"]}
 
 
@@ -71,18 +87,26 @@ def _days(n: int) -> str:
     return tr(f"{n} jour" if n <= 1 else f"{n} jours", f"{n} day" if n == 1 else f"{n} days")
 
 
-def _find_employee(identifier: str) -> dict | None:
+def _find_employee(identifier: str) -> dict | str:
+    """The employee, or a message explaining why there is none (shown to the model).
+
+    By ID, or by name: every word given must be a whole word of the name ("Julien",
+    "lefevre", "Sarah Lefèvre"). Never the first approximate match: a model that
+    passes "a" or an empty string must not silently get somebody else's record.
+    """
     identifier = identifier.strip()
     if identifier.upper() in _employees():
         return _employees()[identifier.upper()]
-    wanted = _normalize(identifier)
-    for e in _employees().values():
-        if wanted in _normalize(e["name"]):
-            return e
-    return None
-
-
-def _not_found(identifier: str) -> str:
+    wanted = _normalize(identifier).split("_")
+    matches = [e for e in _employees().values() if identifier and set(wanted) <= set(_normalize(e["name"]).split("_"))]
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        names = ", ".join(f"{e['name']} ({e['id']})" for e in matches)
+        return tr(
+            f"Plusieurs employés correspondent à « {identifier} » : {names}. Précisez l'identifiant.",
+            f"Several employees match '{identifier}': {names}. Give the ID.",
+        )
     return tr(f"Aucun employé trouvé pour « {identifier} ».", f"No employee found for '{identifier}'.")
 
 
@@ -109,17 +133,20 @@ def get_policy(
 def get_employee_record(
     employee: Annotated[str, Field(description="Employee ID (e.g. E1001) or name")],
 ) -> str:
-    """Returns an employee's HR record: job, department, manager, start date."""
+    """Returns an employee's HR record: job, department, manager, start date, current remote days per week."""
     e = _find_employee(employee)
-    if e is None:
-        return _not_found(employee)
+    if isinstance(e, str):
+        return e
     manager = _employees().get(e["manager"] or "", {}).get("name", tr("aucun", "none"))
     status = t(e["status"]) if e.get("status") else None
+    remote = e.get("remote_days_per_week", 0)
     return tr(
         f"{e['name']} ({e['id']}), {t(e['job'])}, service {t(e['department'])}. "
-        f"Manager : {manager}. Entrée : {e['start_date']}." + (f" Statut : {status}." if status else ""),
+        f"Manager : {manager}. Entrée : {e['start_date']}. "
+        f"Télétravail actuel : {_days(remote)} par semaine." + (f" Statut : {status}." if status else ""),
         f"{e['name']} ({e['id']}), {t(e['job'])}, {t(e['department'])} department. "
-        f"Manager: {manager}. Start date: {e['start_date']}." + (f" Status: {status}." if status else ""),
+        f"Manager: {manager}. Start date: {e['start_date']}. "
+        f"Current remote work: {_days(remote)} per week." + (f" Status: {status}." if status else ""),
     )
 
 
@@ -127,14 +154,17 @@ LEAVE_TYPES = ("paid_leave", "rtt")
 
 
 def reset_requests() -> None:
-    """Forgets the requests of the previous run, so each run starts from the scenario balances."""
-    SUBMITTED_REQUESTS.clear()
+    """Starts a new list of requests, so each run starts from the scenario balances.
+
+    A new list, not ``clear()``: clearing would also empty the list of a run in progress.
+    """
+    _submitted.set([])
 
 
 def _remaining(e: dict) -> dict[str, int]:
     """Scenario balance minus the requests already submitted during this run."""
     left = {"paid_leave": e["paid_leave_days"], "rtt": e["rtt_days"]}
-    for r in SUBMITTED_REQUESTS:
+    for r in submitted_requests():
         if r["employee"] == e["id"]:
             left[r["type"]] -= r["days"]
     return left
@@ -154,8 +184,8 @@ def get_leave_balance(
 ) -> str:
     """Returns an employee's remaining paid leave and RTT days, after the requests already submitted."""
     e = _find_employee(employee)
-    if e is None:
-        return _not_found(employee)
+    if isinstance(e, str):
+        return e
     return tr(f"{e['name']} : {_balance_text(e)} restants.", f"{e['name']}: {_balance_text(e)} left.")
 
 
@@ -168,14 +198,26 @@ def submit_leave_request(
 ) -> str:
     """Submits a paid leave or RTT request, sends it to the manager and returns the new balance."""
     e = _find_employee(employee)
-    if e is None:
-        return _not_found(employee)
+    if isinstance(e, str):
+        return e
     kind = "rtt" if "rtt" in _normalize(leave_type) else "paid_leave"
     label = tr("RTT" if kind == "rtt" else "congés payés", "RTT" if kind == "rtt" else "paid leave")
     try:
         start = datetime.strptime(start_date, "%Y-%m-%d").date()
     except ValueError:
         return tr("Date invalide : utilisez le format AAAA-MM-JJ.", "Invalid date: use the YYYY-MM-DD format.")
+    # The tool is the guardrail, not the prompt: a model (or a user in the dialogue) can
+    # ask for anything. Negative days would *add* to the balance.
+    if days < 1:
+        return tr(
+            f"Refusé : le nombre de jours doit être au moins 1 (reçu : {days}).",
+            f"Rejected: the number of days must be at least 1 (got {days}).",
+        )
+    if start < date.today():
+        return tr(
+            f"Refusé : la date de début {start_date} est déjà passée.",
+            f"Rejected: the start date {start_date} is in the past.",
+        )
     balance = _remaining(e)[kind]
     if days > balance:
         return tr(
@@ -188,8 +230,9 @@ def submit_leave_request(
             " Attention : plus de 5 jours posés moins de 4 semaines avant, hors politique.",
             " Warning: more than 5 days requested less than 4 weeks ahead, outside policy.",
         )
-    number = f"{tr('DC', 'LR')}-{len(SUBMITTED_REQUESTS) + 1:04d}"
-    SUBMITTED_REQUESTS.append({"number": number, "employee": e["id"], "type": kind, "start": start_date, "days": days})
+    requests = submitted_requests()
+    number = f"{tr('DC', 'LR')}-{len(requests) + 1:04d}"
+    requests.append({"number": number, "employee": e["id"], "type": kind, "start": start_date, "days": days})
     return tr(
         f"Demande {number} enregistrée : {_days(days)} de {label} à partir du {start_date} pour {e['name']}, "
         f"transmise au manager. Nouveau solde : {_balance_text(e)}.{warning}",

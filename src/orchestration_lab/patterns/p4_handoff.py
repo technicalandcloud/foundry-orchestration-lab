@@ -15,6 +15,7 @@ non-interactive mode, it ends after the first answer.
 from agent_framework.orchestrations import HandoffBuilder
 
 from .. import agents as A
+from ..scenario_dates import LEAVE_START_TEXT
 
 NAME = {"fr": "Handoff", "en": "Handoff"}
 DESCRIPTION = {
@@ -22,8 +23,8 @@ DESCRIPTION = {
     "en": "The HR front desk hands off to the right specialist (leave, payroll, IT), who takes over.",
 }
 TASK = {
-    "fr": "Bonjour, je suis Julien Bernard. Je voudrais poser 3 jours de congés à partir du 15 février 2027.",
-    "en": "Hi, I'm Julien Bernard. I'd like to take 3 days of leave starting 15 February 2027.",
+    "fr": f"Bonjour, je suis Julien Bernard. Je voudrais poser 3 jours de congés à partir du {LEAVE_START_TEXT['fr']}.",
+    "en": f"Hi, I'm Julien Bernard. I'd like to take 3 days of leave starting {LEAVE_START_TEXT['en']}.",
 }
 
 

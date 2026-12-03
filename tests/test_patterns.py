@@ -5,6 +5,7 @@ called), not the quality of the texts. Every test runs in French and in English.
 """
 
 import os
+from datetime import date, timedelta
 
 import pytest
 from agent_framework import Message
@@ -16,6 +17,10 @@ from orchestration_lab.config import get_provider
 from orchestration_lab.i18n import set_language
 from orchestration_lab.patterns import PATTERNS, p3_group_chat
 from orchestration_lab.runner import run_pattern
+from orchestration_lab.scenario_dates import ARRIVAL, LEAVE_START
+
+START = LEAVE_START.isoformat()
+LATER = (LEAVE_START + timedelta(days=14)).isoformat()
 
 
 @pytest.fixture(params=["fr", "en"])
@@ -89,23 +94,86 @@ async def test_magentic_delegates_to_the_three_agents(lang):
 
 
 def test_tool_rejects_insufficient_balance(lang):
-    result = tools.submit_leave_request.func("E1002", "2027-03-01", 10)
+    result = tools.submit_leave_request.func("E1002", LATER, 10)
     assert result.startswith({"fr": "Refusé", "en": "Rejected"}[lang])
 
 
 def test_balance_follows_submitted_requests(lang):
     tools.reset_requests()
-    tools.submit_leave_request.func("E1002", "2027-02-15", 3)
-    result = tools.submit_leave_request.func("E1002", "2027-02-18", 1, "rtt")
+    tools.submit_leave_request.func("E1002", START, 3)
+    result = tools.submit_leave_request.func("E1002", START, 1, "rtt")
     balance = tools.get_leave_balance.func("E1002")
     expected = {"fr": "1 jour de congés payés et 0 jour de RTT", "en": "1 day of paid leave and 0 days of RTT"}[lang]
     assert expected in result
     assert expected in balance
-    assert tools.submit_leave_request.func("E1002", "2027-03-01", 1, "rtt").startswith(
+    assert tools.submit_leave_request.func("E1002", LATER, 1, "rtt").startswith(
         {"fr": "Refusé", "en": "Rejected"}[lang]
     )
     tools.reset_requests()
     assert "4" in tools.get_leave_balance.func("E1002")
+
+
+@pytest.mark.parametrize("days", [0, -20])
+def test_tool_rejects_zero_or_negative_days(days, lang):
+    tools.reset_requests()
+    result = tools.submit_leave_request.func("E1002", START, days)
+    assert result.startswith({"fr": "Refusé", "en": "Rejected"}[lang])
+    assert "4" in tools.get_leave_balance.func("E1002")  # the balance did not grow
+
+
+def test_tool_rejects_a_past_date(lang):
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    result = tools.submit_leave_request.func("E1002", yesterday, 1)
+    assert result.startswith({"fr": "Refusé", "en": "Rejected"}[lang])
+
+
+def test_scenario_dates_are_ahead():
+    """The scenario never goes stale: Sarah's D-10 and Julien's leave are still to come."""
+    assert ARRIVAL - timedelta(days=10) > date.today()
+    assert ARRIVAL.weekday() == LEAVE_START.weekday() == 0  # Mondays
+    assert ARRIVAL.isoformat() in tools.get_employee_record.func("E1003")
+
+
+@pytest.mark.parametrize("identifier", ["a", "", "   ", "Martin Bernard"])
+def test_tool_never_returns_an_approximate_employee(identifier, lang):
+    """No "first match": a vague name gives an explicit answer, not somebody else's record."""
+    result = tools.get_employee_record.func(identifier)
+    assert result.startswith({"fr": "Aucun employé", "en": "No employee"}[lang])
+
+
+@pytest.mark.parametrize("identifier", ["E1002", "e1002", "Julien", "bernard", "Julien Bernard"])
+def test_tool_finds_an_employee_by_id_or_name(identifier):
+    assert tools.get_employee_record.func(identifier).startswith("Julien Bernard (E1002)")
+
+
+def test_tool_reports_an_ambiguous_name(monkeypatch, lang):
+    twins = {
+        "E1": {"id": "E1", "name": "Alex Dupont"},
+        "E2": {"id": "E2", "name": "Alex Durand"},
+    }
+    monkeypatch.setattr(tools, "_employees", lambda: twins)
+    result = tools._find_employee("Alex")
+    assert isinstance(result, str) and "E1" in result and "E2" in result
+
+
+def test_employee_record_shows_current_remote_work(lang):
+    expected = {"fr": "Télétravail actuel : 2 jours par semaine", "en": "Current remote work: 2 days per week"}
+    assert expected[lang] in tools.get_employee_record.func("E1001")
+
+
+async def test_two_runs_at_once_keep_their_own_requests():
+    """Like the language, the submitted requests belong to one run (two tabs of the web page)."""
+    import asyncio
+
+    async def one_run(days):
+        tools.reset_requests()
+        tools.submit_leave_request.func("E1002", START, days)
+        await asyncio.sleep(0)  # let the other run go in between
+        return tools.get_leave_balance.func("E1002")
+
+    first, second = await asyncio.gather(one_run(1), one_run(2))
+    paid_leave_left = [b.split(":", 1)[1].split()[0] for b in (first, second)]
+    assert paid_leave_left == ["3", "2"]  # 4 - 1 and 4 - 2: neither run saw the other's request
 
 
 def test_tool_unknown_topic(lang):

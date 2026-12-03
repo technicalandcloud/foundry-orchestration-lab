@@ -294,6 +294,13 @@ Avec `--trace`, chaque exécution apparaît dans le [portail Foundry](https://ai
 onglet **Traçage** de votre projet : l'arbre des appels d'agents, les outils appelés, les
 tokens consommés. C'est le meilleur moyen de comparer le coût des patterns.
 
+> [!WARNING]
+> Le lab enregistre les traces avec `enable_sensitive_data=True` : le **texte complet** des
+> prompts, des réponses et des arguments d'outils est stocké dans Application Insights. C'est
+> sans risque ici, les données sont fictives. Ne recopiez pas ce réglage dans une vraie
+> application sans vérifier ce que peuvent contenir les données de vos utilisateurs (données
+> personnelles, secrets) et qui peut lire les traces.
+
 #### Étape 5 : faire le ménage
 
 ```bash

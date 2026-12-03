@@ -30,6 +30,7 @@ from agent_framework import (
 from agent_framework.observability import ChatTelemetryLayer
 
 from .i18n import t, tr
+from .scenario_dates import ARRIVAL_TEXT, LEAVE_START
 
 # Tool calls each role makes before answering: (tool, arguments).
 TOOL_PLANS: dict[str, list[tuple[str, dict[str, Any]]]] = {
@@ -41,7 +42,7 @@ TOOL_PLANS: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "team_manager": [("get_employee_record", {"employee": "Camille Martin"})],
     "leave": [
         ("get_leave_balance", {"employee": "Julien Bernard"}),
-        ("submit_leave_request", {"employee": "Julien Bernard", "start_date": "2027-02-15", "days": 3}),
+        ("submit_leave_request", {"employee": "Julien Bernard", "start_date": LEAVE_START.isoformat(), "days": 3}),
     ],
     "it_manager": [("get_policy", {"topic": "equipment"})],
 }
@@ -50,12 +51,12 @@ TOOL_PLANS: dict[str, list[tuple[str, dict[str, Any]]]] = {
 TEXTS: dict[str, dict[str, str]] = {
     "writer": {
         "fr": "Objet : Bienvenue chez Néolia, Sarah !\n\n"
-        "Bonjour Sarah,\n\nToute l'équipe Data est ravie de t'accueillir le 7 décembre. "
+        f"Bonjour Sarah,\n\nToute l'équipe Data est ravie de t'accueillir le {ARRIVAL_TEXT['fr']}. "
         "Ton poste de travail et ton compte seront prêts à ton arrivée. Thomas Moreau, "
         "ton manager, t'accueillera à 9 h et te présentera l'équipe. Un parrain t'accompagnera "
         "pendant tes premières semaines.\n\nÀ très vite,\nL'équipe RH",
         "en": "Subject: Welcome to Néolia, Sarah!\n\n"
-        "Hi Sarah,\n\nThe whole Data team is delighted to welcome you on 7 December. "
+        f"Hi Sarah,\n\nThe whole Data team is delighted to welcome you on {ARRIVAL_TEXT['en']}. "
         "Your workstation and account will be ready when you arrive. Thomas Moreau, "
         "your manager, will greet you at 9 am and introduce you to the team. A buddy will "
         "support you during your first weeks.\n\nSee you soon,\nThe HR team",
@@ -107,13 +108,13 @@ HEADERS: dict[str, dict[str, str]] = {
 }
 
 ONBOARDING_PLAN = {
-    "fr": "Plan d'intégration — Sarah Lefèvre, data analyst (arrivée le 7 décembre)\n"
+    "fr": f"Plan d'intégration — Sarah Lefèvre, data analyst (arrivée le {ARRIVAL_TEXT['fr']})\n"
     "- J-10 : commander l'ordinateur, l'écran et le casque ; créer le compte Entra ID.\n"
     "- J-5 : envoyer le livret d'accueil ; désigner une marraine dans l'équipe Data.\n"
     "- J0 : accueil par Thomas Moreau à 9 h, remise du matériel, présentation à l'équipe.\n"
     "- J+7 : point d'étonnement avec les RH.\n"
     "- J+30 : entretien de fin de premier mois avec le manager.",
-    "en": "Onboarding plan — Sarah Lefèvre, data analyst (joining 7 December)\n"
+    "en": f"Onboarding plan — Sarah Lefèvre, data analyst (joining {ARRIVAL_TEXT['en']})\n"
     "- D-10: order the laptop, monitor and headset; create the Entra ID account.\n"
     "- D-5: send the welcome booklet; assign a buddy in the Data team.\n"
     "- D0: welcome by Thomas Moreau at 9 am, equipment handover, team introduction.\n"
@@ -122,13 +123,13 @@ ONBOARDING_PLAN = {
 }
 
 MAGENTIC_FINAL = {
-    "fr": "Plan d'intégration de Sarah Lefèvre (arrivée le 7 décembre) :\n"
+    "fr": f"Plan d'intégration de Sarah Lefèvre (arrivée le {ARRIVAL_TEXT['fr']}) :\n"
     "- J-10 : poste commandé, compte Entra ID créé (IT).\n"
     "- J-5 : livret d'accueil envoyé, marraine désignée (RH).\n"
     "- J0 : accueil par Thomas Moreau, remise de l'ordinateur, de l'écran et du casque.\n"
     "- J+7 : point d'étonnement avec les RH.\n"
     "- J+30 : entretien de fin de premier mois.",
-    "en": "Onboarding plan for Sarah Lefèvre (joining 7 December):\n"
+    "en": f"Onboarding plan for Sarah Lefèvre (joining {ARRIVAL_TEXT['en']}):\n"
     "- D-10: workstation ordered, Entra ID account created (IT).\n"
     "- D-5: welcome booklet sent, buddy assigned (HR).\n"
     "- D0: welcome by Thomas Moreau, laptop, monitor and headset handed over.\n"
@@ -157,10 +158,10 @@ def _call(name: str, args: dict[str, Any]) -> Content:
 class _DemoChatClientRaw(BaseChatClient):
     OTEL_PROVIDER_NAME = "demo"
 
-    def __init__(self, role: str, **kwargs: Any) -> None:
+    def __init__(self, role: str, delay: float | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.role = role
-        self.delay = float(os.getenv("DEMO_DELAY", "0.4"))
+        self.delay = float(os.getenv("DEMO_DELAY", "0.4")) if delay is None else delay
         self._turns = 0  # per-role counter (group chat, Magentic, handoff follow-ups)
         self._calls_this_turn = 0  # tools already called during the current turn
 
@@ -302,11 +303,11 @@ class _DemoChatClientRaw(BaseChatClient):
     def _magentic(self, prompt: str) -> str:
         if "Below I will present you a request" in prompt or "pre-survey" in prompt:
             return tr(
-                "1. FAITS DONNÉS : Sarah Lefèvre arrive le 7 décembre comme data analyst.\n"
+                f"1. FAITS DONNÉS : Sarah Lefèvre arrive le {ARRIVAL_TEXT['fr']} comme data analyst.\n"
                 "2. FAITS À VÉRIFIER : sa fiche, la politique d'onboarding, le matériel prévu.\n"
                 "3. FAITS À DÉDUIRE : le planning J-10 à J+30.\n"
                 "4. SUPPOSITIONS : aucune.",
-                "1. GIVEN FACTS: Sarah Lefèvre joins on 7 December as a data analyst.\n"
+                f"1. GIVEN FACTS: Sarah Lefèvre joins on {ARRIVAL_TEXT['en']} as a data analyst.\n"
                 "2. FACTS TO LOOK UP: her record, the onboarding policy, the planned equipment.\n"
                 "3. FACTS TO DERIVE: the D-10 to D+30 schedule.\n"
                 "4. EDUCATED GUESSES: none.",

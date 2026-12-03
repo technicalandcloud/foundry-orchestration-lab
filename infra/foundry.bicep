@@ -6,6 +6,8 @@ param modelName string
 param modelVersion string
 param modelCapacity int
 param principalId string
+@allowed(['User', 'ServicePrincipal'])
+param principalType string
 param suffix string
 
 // Built-in "Azure AI User" role (shown as "Foundry User" in the portal).
@@ -103,7 +105,7 @@ resource userRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!em
   scope: foundry
   properties: {
     principalId: principalId
-    principalType: 'User'
+    principalType: principalType
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', azureAiUserRole)
   }
 }

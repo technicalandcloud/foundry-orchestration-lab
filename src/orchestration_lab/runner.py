@@ -17,6 +17,8 @@ from .tools import reset_requests
 
 async def enable_tracing(p: Provider) -> None:
     """Sends OpenTelemetry traces to Foundry (Application Insights) or to an OTLP collector."""
+    # enable_sensitive_data=True records the full text of prompts and answers: fine with the
+    # lab's fictional data, NOT a default to copy into a real application (see the README).
     if p.name == "foundry":
         client = p.client("tracing")
         await client.configure_azure_monitor(enable_sensitive_data=True)

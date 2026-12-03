@@ -29,7 +29,7 @@
       "job": { "fr": "Data analyst", "en": "Data analyst" },
       "department": { "fr": "Data", "en": "Data" },
       "manager": "E1004",
-      "start_date": "2026-12-07",
+      "start_date": "scenario:arrival",
       "paid_leave_days": 0,
       "rtt_days": 0,
       "remote_days_per_week": 0,

@@ -38,6 +38,9 @@ def load_env() -> None:
 @dataclass
 class Provider:
     name: str
+    # Demo mode only: pause between two scripted answers (None: DEMO_DELAY or 0.4 s).
+    # Set per run by the web page, without touching the process environment.
+    demo_delay: float | None = None
     _shared_client: Any = None
 
     def client(self, role: str) -> Any:
@@ -49,7 +52,7 @@ class Provider:
         if self.name == "demo":
             from .demo_client import DemoChatClient
 
-            return DemoChatClient(role=role)
+            return DemoChatClient(role=role, delay=self.demo_delay)
         if self._shared_client is None:
             self._shared_client = _create_client(self.name)
         return self._shared_client
