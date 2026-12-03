@@ -11,13 +11,15 @@ from orchestration_lab.patterns import PATTERNS
 from orchestration_lab.web import app
 
 client = TestClient(app)
+# The WebSocket only accepts the lab's own page (the test client says "testserver" otherwise).
+LOCAL = {"host": "127.0.0.1:8000", "origin": "http://127.0.0.1:8000"}
 
 
 def run_over_websocket(pattern, lang="en", replies=()):
     """Runs a pattern the way the page does, and returns every event received."""
     replies = list(replies)
     events = []
-    with client.websocket_connect("/ws") as ws:
+    with client.websocket_connect("/ws", headers=LOCAL) as ws:
         ws.send_json({"type": "run", "pattern": pattern, "provider": "demo", "lang": lang, "delay": 0})
         while True:
             ev = ws.receive_json()
@@ -68,7 +70,28 @@ def test_handoff_dialogue_in_the_page():
 
 
 def test_a_configuration_error_is_shown_cleanly():
-    with client.websocket_connect("/ws") as ws:
+    with client.websocket_connect("/ws", headers=LOCAL) as ws:
         ws.send_json({"type": "run", "pattern": "unknown", "provider": "demo"})
         assert ws.receive_json()["type"] == "error"
         assert ws.receive_json()["type"] == "done"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"host": "127.0.0.1:8000", "origin": "https://evil.example"},  # another website open in the same browser
+        {"host": "127.0.0.1:8000", "origin": "http://127.0.0.1:9999"},  # another local server
+        {"host": "evil.example:8000", "origin": "http://evil.example:8000"},  # DNS rebinding
+    ],
+)
+def test_websocket_refuses_other_origins(headers):
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws", headers=headers) as ws:
+        ws.receive_json()
+
+
+def test_websocket_accepts_the_page_itself():
+    with client.websocket_connect("/ws", headers=LOCAL) as ws:
+        ws.send_json({"type": "run", "pattern": "unknown", "provider": "demo"})
+        assert ws.receive_json()["type"] == "error"

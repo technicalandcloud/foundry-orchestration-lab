@@ -9,6 +9,7 @@ and adds its own contribution.
 from agent_framework.orchestrations import SequentialBuilder
 
 from .. import agents as A
+from ..scenario_dates import ARRIVAL_TEXT
 
 NAME = {"fr": "Séquentiel", "en": "Sequential"}
 DESCRIPTION = {
@@ -16,9 +17,9 @@ DESCRIPTION = {
     "en": "Fixed order: HR analyst → writer → compliance reviewer.",
 }
 TASK = {
-    "fr": "Sarah Lefèvre arrive le 7 décembre comme data analyst. "
+    "fr": f"Sarah Lefèvre arrive le {ARRIVAL_TEXT['fr']} comme data analyst. "
     "Prépare son e-mail de bienvenue, conforme à notre politique d'onboarding.",
-    "en": "Sarah Lefèvre joins on 7 December as a data analyst. "
+    "en": f"Sarah Lefèvre joins on {ARRIVAL_TEXT['en']} as a data analyst. "
     "Prepare her welcome email, in line with our onboarding policy.",
 }
 

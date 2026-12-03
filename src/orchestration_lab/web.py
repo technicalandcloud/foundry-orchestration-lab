@@ -81,8 +81,29 @@ def configuration() -> dict[str, Any]:
     }
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+def is_local_page(ws: WebSocket) -> bool:
+    """True if the WebSocket comes from the lab's own page (or from a non-browser client).
+
+    Listening on 127.0.0.1 is not enough: browsers do not apply CORS to WebSockets, so
+    any website open in the same browser could connect to ws://127.0.0.1:8000/ws and
+    start runs on Foundry or Gemini, at your expense. A browser always sends ``Origin``;
+    it must be this very server. The ``Host`` check also blocks DNS rebinding.
+    """
+    host = ws.headers.get("host", "")
+    if host.rsplit(":", 1)[0] not in LOCAL_HOSTS:
+        return False
+    origin = ws.headers.get("origin")
+    return origin is None or origin == f"http://{host}"
+
+
 @app.websocket("/ws")
 async def stream(ws: WebSocket) -> None:
+    if not is_local_page(ws):
+        await ws.close(code=1008)  # policy violation
+        return
     await ws.accept()
     with contextlib.suppress(WebSocketDisconnect):
         while True:
@@ -116,8 +137,9 @@ async def _run(ws: WebSocket, request: dict[str, Any]) -> None:
         module = PATTERNS[key]
         p = get_provider(request.get("provider"))
         if p.name == "demo" and request.get("delay") is not None:
-            # Demo speed (pause between two scripted answers), handy when filming.
-            os.environ["DEMO_DELAY"] = str(max(0.0, min(5.0, float(request["delay"]))))
+            # Demo speed (pause between two scripted answers), handy when filming. Kept on
+            # this run's provider: another tab running at the same time keeps its own speed.
+            p.demo_delay = max(0.0, min(5.0, float(request["delay"])))
         task = (request.get("task") or "").strip() or t(module.TASK)
         queue.put_nowait({"type": "start", "pattern": key, "name": t(module.NAME), "provider": p.name, "task": task})
         await run_pattern(module, p, task, verbose=False, listener=queue.put_nowait, ask_user=ask_user)

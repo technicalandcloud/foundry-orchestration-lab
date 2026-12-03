@@ -289,6 +289,12 @@ With `--trace`, each run shows up in the [Foundry portal](https://ai.azure.com),
 project's **Tracing** tab: the tree of agent calls, the tools called, the tokens used.
 It's the best way to compare the cost of the patterns.
 
+> [!WARNING]
+> The lab records traces with `enable_sensitive_data=True`: the **full text** of prompts,
+> answers and tool arguments is stored in Application Insights. That is fine here, the data
+> is fictional. Do not copy this setting into a real application without checking what your
+> users' data may contain (personal data, secrets) and who can read the traces.
+
 #### Step 5: clean up
 
 ```bash

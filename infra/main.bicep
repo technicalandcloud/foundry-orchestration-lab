@@ -32,6 +32,10 @@ param modelCapacity int = 30
 @description('Object ID of the user running the lab (filled in automatically by azd).')
 param principalId string = ''
 
+@description('Type of that identity: "User" for a person, "ServicePrincipal" when azd runs in CI with a service principal.')
+@allowed(['User', 'ServicePrincipal'])
+param principalType string = 'User'
+
 var suffix = toLower(uniqueString(subscription().id, environmentName, location))
 var tags = { 'azd-env-name': environmentName, usage: 'lab-orchestration' }
 
@@ -53,6 +57,7 @@ module foundry 'foundry.bicep' = {
     modelVersion: modelVersion
     modelCapacity: modelCapacity
     principalId: principalId
+    principalType: principalType
     suffix: suffix
   }
 }
