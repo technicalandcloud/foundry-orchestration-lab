@@ -31,4 +31,7 @@
 
 ## equipment
 - A laptop, a monitor and a headset are provided to every new joiner.
+- Standard access, created at D-10: Entra ID account, Microsoft 365 mailbox and Teams, VPN, building badge.
+- Data team access, requested by the manager at D-5: Power BI licence and read access to the data warehouse.
+- No other software or access is granted by default: any extra need goes through the internal portal after arrival.
 - IT support is reached through the internal portal, with an answer within 4 working hours.

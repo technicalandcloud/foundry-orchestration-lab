@@ -31,4 +31,7 @@
 
 ## equipment
 - Un ordinateur portable, un écran et un casque sont fournis à chaque arrivée.
+- Accès standard, créés à J-10 : compte Entra ID, messagerie Microsoft 365 et Teams, VPN, badge d'accès au bâtiment.
+- Accès propres à l'équipe Data, demandés par le manager à J-5 : licence Power BI et accès en lecture à l'entrepôt de données.
+- Aucun autre logiciel ni accès n'est attribué par défaut : tout besoin supplémentaire passe par le portail interne après l'arrivée.
 - Le support IT se joint via le portail interne, réponse sous 4 h ouvrées.

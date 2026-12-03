@@ -207,6 +207,34 @@ def test_streamed_tool_calls_are_shown_once():
     assert d.tools_called == ["get_policy"]
 
 
+@pytest.mark.parametrize("full_as", ["update", "response"])
+def test_streamed_text_then_full_text_is_shown_once(full_as):
+    """Magentic on Foundry: the answer in pieces, then once more in full (same message)."""
+    from agent_framework import AgentResponse, AgentResponseUpdate, Content, WorkflowEvent
+
+    from orchestration_lab.display import Display
+
+    events = []
+    d = Display(verbose=False, listener=events.append)
+    for piece in ("Laptop, monitor", " and headset."):
+        update = AgentResponseUpdate(contents=[Content.from_text(piece)], author_name="it_manager")
+        d.handle(WorkflowEvent("intermediate", data=update, executor_id="it_manager"))
+    text = "Laptop, monitor and headset."
+    if full_as == "update":
+        full = AgentResponseUpdate(contents=[Content.from_text(text)], author_name="it_manager")
+    else:
+        full = AgentResponse(messages=[Message(role="assistant", contents=[text], author_name="it_manager")])
+    d.handle(WorkflowEvent("intermediate", data=full, executor_id="it_manager"))
+    assert d.last_turn("it_manager") == text
+    assert "".join(e["text"] for e in events if e["type"] == "text") == text
+
+    # A new answer from the same agent, not streamed before, is still shown.
+    d.current_agent = None
+    other = AgentResponse(messages=[Message(role="assistant", contents=["Badge."], author_name="it_manager")])
+    d.handle(WorkflowEvent("output", data=other, executor_id="it_manager"))
+    assert d.last_turn("it_manager") == "Badge."
+
+
 def test_gemini_client_ignores_the_handoff_only_option(monkeypatch):
     """HandoffBuilder sets allow_multiple_tool_calls: the Gemini request must still build."""
     from agent_framework import Message
