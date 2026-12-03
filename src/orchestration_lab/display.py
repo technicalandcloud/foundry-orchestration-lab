@@ -62,6 +62,8 @@ class Display:
         self.final_result: str | None = None
         self._line_open = False
         self._new_turn = True
+        self._calls_seen: set[str] = set()
+        self._results_seen: set[str] = set()
 
     # ------------------------------------------------------------------ helpers
     def _emit(self, event_type: str, **data: Any) -> None:
@@ -108,6 +110,15 @@ class Display:
             elif c.type == "function_call":
                 if c.name and c.name.startswith("handoff_to_"):
                     continue  # shown through the handoff_sent event
+                # Streaming clients (Foundry) send a call in pieces: argument fragments
+                # ("append"), then the complete call ("replace"), all with the same call_id.
+                # Show each call once, with its complete arguments.
+                if getattr(c, "merge_mode", None) == "append":
+                    continue
+                if c.call_id:
+                    if c.call_id in self._calls_seen:
+                        continue
+                    self._calls_seen.add(c.call_id)
                 self._header(agent)
                 args = (
                     c.arguments if isinstance(c.arguments, str) else json.dumps(c.arguments or {}, ensure_ascii=False)
@@ -119,6 +130,10 @@ class Display:
                     self._end_line()
                     console.print(f"  🔧 [bold]{c.name}[/bold]({escape(args)})")
             elif c.type == "function_result":
+                if c.call_id:
+                    if c.call_id in self._results_seen:
+                        continue
+                    self._results_seen.add(c.call_id)
                 result = " ".join(str(c.result).split())
                 if "handoff_to" in result:
                     continue

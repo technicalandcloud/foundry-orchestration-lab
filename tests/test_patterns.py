@@ -100,3 +100,25 @@ def test_tool_unknown_topic(lang):
 def test_tool_accepts_french_topic_names():
     set_language("en")
     assert "remote" in tools.get_policy.func("télétravail")
+
+
+def test_streamed_tool_calls_are_shown_once():
+    """Foundry streams a call as fragments ("append") then the full call ("replace")."""
+    from agent_framework import AgentResponseUpdate, Content, WorkflowEvent
+
+    from orchestration_lab.display import Display
+
+    pieces = [
+        Content.from_function_call(call_id="c1", name="get_policy", arguments='{"to', merge_mode="append"),
+        Content.from_function_call(call_id="c1", name="get_policy", arguments='pic":"x"}', merge_mode="append"),
+        Content.from_function_call(call_id="c1", name="get_policy", arguments='{"topic":"x"}', merge_mode="replace"),
+        Content.from_function_call(call_id="c1", name="get_policy", arguments='{"topic":"x"}'),
+    ]
+    events = []
+    d = Display(verbose=False, listener=events.append)
+    for piece in pieces:
+        update = AgentResponseUpdate(contents=[piece], author_name="hr_analyst")
+        d.handle(WorkflowEvent("output", data=update, executor_id="hr_analyst"))
+    tools = [e for e in events if e["type"] == "tool"]
+    assert len(tools) == 1 and tools[0]["arguments"] == '{"topic":"x"}'
+    assert d.tools_called == ["get_policy"]

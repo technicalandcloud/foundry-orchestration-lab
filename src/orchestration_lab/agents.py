@@ -40,10 +40,12 @@ def hr_analyst(p: Provider) -> Agent:
         "hr_analyst",
         tr("Consulte les fiches employés et les politiques RH.", "Looks up employee records and HR policies."),
         tr(
-            "Tu es analyste RH. Rassemble les faits utiles (fiche de l'employé, politique concernée) "
-            "et présente-les sous forme de liste.",
-            "You are an HR analyst. Gather the relevant facts (employee record, applicable policy) "
-            "and present them as a list.",
+            "Tu es analyste RH. Appelle toujours tes deux outils : la fiche de l'employé et la politique "
+            "concernée. Présente les faits utiles sous forme de liste. Ne rédige ni e-mail ni document : "
+            "c'est le rôle de tes collègues.",
+            "You are an HR analyst. Always call both of your tools: the employee record and the "
+            "applicable policy. Present the relevant facts as a list. Do not write any email or "
+            "document: that is your colleagues' job.",
         ),
         tools=[get_employee_record, get_policy],
     )
