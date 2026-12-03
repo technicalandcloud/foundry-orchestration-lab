@@ -10,7 +10,7 @@ sequential, concurrent, group chat, handoff and Magentic.
 - ✅ **Running in 30 seconds, no key, no cost**, thanks to the `demo` mode.
 - ✅ **Bilingual**: everything the lab shows (agents, data, console, web page) exists in English and French.
 - ✅ **A teaching web page** that shows, live, who decides which agent speaks.
-- ✅ **3 providers**: an offline demo (free), Ollama (a real model on your machine, free) and Microsoft Foundry (in Azure, pay per token).
+- ✅ **3 providers**: an offline demo (free), Google Gemini (a real model, free with an API key) and Microsoft Foundry (in Azure, pay per token).
 - ✅ **Real tools**: agents read local HR data (records, balances, policies); nothing is made up.
 - ✅ **Tested in CI** every week, to catch breaking changes in new framework versions early.
 
@@ -61,15 +61,17 @@ Then, on every system:
 python -m orchestration_lab --list
 python -m orchestration_lab sequential
 python -m orchestration_lab all
-python -m orchestration_lab --web      # the same, in a teaching web page
+python -m orchestration_lab --web
 ```
+
+The last command opens the same thing in a teaching web page.
 
 ![The group chat pattern in demo mode](docs/images/group-chat-en.svg)
 
 In `demo` mode, the agents' answers are **written in advance**, but everything else is
 real: the orchestration, the tool calls, the handoffs between agents, Magentic's progress
 ledger. It's ideal to understand the mechanics, rehearse a demo or run CI. To watch real
-models reason, switch to Ollama or Microsoft Foundry (see below).
+models reason, switch to Gemini or Microsoft Foundry (see below).
 
 ## Checking everything end to end
 
@@ -91,10 +93,10 @@ python -m orchestration_lab --check --provider all
 
 ✅ means the orchestration behaved as designed, ⚠️ that it worked but a real model took
 another path (skipped a tool, for instance), ❌ that something is broken. Providers that
-are not set up (Ollama not running, no `azd up` yet for Foundry) are skipped with the reason,
+are not set up (no Gemini key, no `azd up` yet for Foundry) are skipped with the reason,
 and a connection or authentication error comes with a hint on how to fix it.
 
-Narrow it down when needed: `--provider ollama`, `--lang fr`, or a single pattern
+Narrow it down when needed: `--provider gemini`, `--lang fr`, or a single pattern
 (`python -m orchestration_lab handoff --check --provider foundry`).
 
 ## English or French
@@ -143,68 +145,74 @@ All the options work too: `--provider foundry`, `--trace`, `--port 8080`.
 The `demo` mode is free and offline, but its answers are written in advance. To watch
 real models reason, pick one of two options:
 
-| | Ollama | Microsoft Foundry |
+| | Google Gemini | Microsoft Foundry |
 |---|---|---|
-| Where the model runs | On your machine | In Azure |
-| Cost | Free | Pay per token, a few cents for the 5 patterns |
-| What you need | A machine with 8 GB of RAM or more | An Azure subscription |
-| Quality | Good on simple patterns, less reliable on Magentic | The best results, plus tracing in the portal |
-| Setup time | ~10 minutes (mostly the model download) | ~10 minutes |
+| Where the model runs | Google's API | Your Azure subscription |
+| Cost | Free, within a daily quota | Pay per token, a few cents for the 5 patterns |
+| What you need | A Google account | An Azure subscription |
+| Install | Nothing: an API key in `.env` | Azure CLI + azd, then `azd up` |
+| Extras | | Tracing in the Foundry portal |
 
 Both run the same code: only `--provider` changes.
 
-### Option A: Ollama (free, on your machine)
+### Option A: Google Gemini (free, an API key is enough)
 
-#### Step 1: install Ollama
+#### Step 1: get a free API key
 
-| System | Command |
-|---|---|
-| Windows | `winget install Ollama.Ollama`, or the installer from [ollama.com/download](https://ollama.com/download) |
-| macOS | `brew install ollama`, or the app from [ollama.com/download](https://ollama.com/download) |
-| Linux | `curl -fsSL https://ollama.com/install.sh \| sh` |
+1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Create an API key and copy it. No credit card is needed.
 
-On Windows and macOS, Ollama starts in the background (icon in the taskbar or menu bar).
-On Linux, start it with `ollama serve` if it is not running as a service.
+#### Step 2: put the key in `.env`
 
-#### Step 2: download a model that supports tools
+If you don't have a `.env` yet, create it from the example: `copy .env.example .env` on Windows,
+`cp .env.example .env` on macOS / Linux. Then open `.env` in a text editor and fill in:
 
-The agents call tools (records, policies, leave requests), so the model must support
-**tool calling**. `qwen2.5:7b` is a good default (about 4.7 GB):
-
-```bash
-ollama pull qwen2.5:7b
-ollama list          # the model must show up here
+```
+GOOGLE_API_KEY=your-key
 ```
 
-Other models that support tools: `llama3.1:8b`, `mistral-nemo`. To use one, set
-`OLLAMA_MODEL=llama3.1:8b` in your `.env`.
+Leave `GOOGLE_MODEL` empty to use the lab's default model. Never commit `.env`: it is already
+in `.gitignore`.
 
 #### Step 3: check that it works
 
 ```bash
-python -m orchestration_lab --check --provider ollama
+python -m orchestration_lab --check --provider gemini --lang en
 ```
 
-Expect a few minutes: the model runs on your processor or graphics card. ✅ means the
-orchestration worked. A ⚠️ is common with small local models (a skipped tool, for
-instance): the note says which.
+Check one language at a time: the free quota is limited, and Magentic alone makes a dozen
+calls or more. ✅ means the orchestration worked; a ⚠️ means the model took another path (a
+skipped tool, for instance) and the note says which.
 
 #### Step 4: use it
 
 ```bash
-python -m orchestration_lab sequential --provider ollama
-python -m orchestration_lab handoff --provider ollama --interactive
-python -m orchestration_lab --web          # then click the "ollama" button
+python -m orchestration_lab sequential --provider gemini
+python -m orchestration_lab handoff --provider gemini --interactive
+python -m orchestration_lab --web
 ```
 
-To make Ollama the default, set `MODEL_PROVIDER=ollama` in your `.env`.
+In the web page, click the "gemini" button. To make Gemini the default, set
+`MODEL_PROVIDER=gemini` in your `.env`.
+
+#### Good to know
+
+- **Your requests may be used by Google.** On the free tier, Google uses the data sent to
+  improve its products. The lab only sends fictional data, but don't put real personal data in
+  your tasks.
+- **The quota is per project and per day.** Daily limits reset at midnight Pacific time. If you
+  hit it, wait, or switch to a lighter model.
+- **Model names change often.** If the default model is refused, copy an exact model id from
+  the [Gemini models page](https://ai.google.dev/gemini-api/docs/models) into `GOOGLE_MODEL`.
 
 | Symptom | Fix |
 |---|---|
-| `Ollama is not answering on http://localhost:11434` | Start the Ollama app (Windows, macOS) or `ollama serve` (Linux). |
-| `model qwen2.5:7b not pulled` | `ollama pull qwen2.5:7b` |
-| "does not support tools" error | Pick a model that supports tool calling (see step 2). |
-| Very slow, or Magentic never finishes | A normal limit of small local models: try `--provider foundry` for Magentic. |
+| `Missing variable GOOGLE_API_KEY` | Step 2: the key is not in `.env`, or `.env` is not in the repository folder. |
+| `Gemini key rejected` | The key was copied incompletely or deleted: create a new one in AI Studio. |
+| `503` or `model overloaded` | Google's model is in high demand: try again later, or set `GOOGLE_MODEL=gemini-3.1-flash-lite`. |
+| `429` or `quota reached` | Wait a minute (or until the next day), check one language at a time, or set `GOOGLE_MODEL=gemini-3.1-flash-lite`. |
+| `404: model not found` | The default model was renamed: set `GOOGLE_MODEL` to an id from the models page. |
+| `403` | The key is not valid for this project, or a company proxy blocks Google's API. |
 
 ### Option B: Microsoft Foundry (in Azure)
 
@@ -226,9 +234,11 @@ To make Ollama the default, set `MODEL_PROVIDER=ollama` in your `.env`.
 #### Step 1: sign in
 
 ```bash
-az login          # opens the browser; pick the account and the subscription
+az login
 azd auth login
 ```
+
+`az login` opens the browser: pick the account and the subscription.
 
 #### Step 2: deploy Foundry (~5 minutes)
 
@@ -265,10 +275,12 @@ took another path (skipped a tool, for instance); the note says which.
 #### Step 4: use it
 
 ```bash
-python -m orchestration_lab all --trace                 # the 5 patterns, with tracing
-python -m orchestration_lab handoff --interactive       # a real dialogue with the leave desk
-python -m orchestration_lab --web                       # the web page, "foundry" button
+python -m orchestration_lab all --trace
+python -m orchestration_lab handoff --interactive
+python -m orchestration_lab --web
 ```
+
+In order: the 5 patterns with tracing, a real dialogue with the leave desk, and the web page (click the "foundry" button).
 
 With `--interactive`, the handoff pattern becomes a real dialogue: after each answer,
 you can keep talking to the agent ("and how many RTT days do I have left?").
@@ -309,7 +321,7 @@ src/orchestration_lab/
 ├── tools.py                 ← the business tools (records, balances, policies, requests)
 ├── scenario/                ← Néolia's fictional data (policies in fr and en)
 ├── i18n.py                  ← language selection (fr / en)
-├── config.py                ← provider selection (demo, ollama, foundry)
+├── config.py                ← provider selection (demo, gemini, foundry)
 ├── demo_client.py           ← the scripted client used in demo mode
 ├── display.py               ← console output (one colour per agent)
 ├── runner.py                ← running a pattern: event stream, dialogue, tracing
@@ -334,6 +346,8 @@ docs/choosing-a-pattern.md   ← which pattern for which need
 - **A stop criterion based on a keyword buried in the text.** An answer saying "*not ready*" contains "ready". Here, the reviewer must **start** its answer with "APPROVED" (see `is_approved()` and its test).
 - **A handoff faked with `if "status" in text`.** Here, the `handoff_to_<agent>` tools are generated by the framework, and the model decides to call them.
 - **A Magentic demo that silently falls back to a simulation.** Here, if something fails, the error is shown.
+- **Connectors that forward options the provider rejects.** The handoff pattern sets `allow_multiple_tool_calls`; the Gemini connector passes it on to Google, which refuses the request. The lab drops it (see `config.py` and its test).
+- **Provider-specific conversation rules.** Gemini refuses a request that ends with a model turn, yet in sequential and group chat the next agent receives a conversation ending with the previous agent's answer. The lab adds a short hand-over turn (see `config.py`).
 - **Unpinned dependencies.** Agent Framework moves fast: versions are pinned in `pyproject.toml`, and the weekly CI flags breaking changes.
 
 ## Resources

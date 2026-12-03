@@ -11,7 +11,7 @@ dependencies = [
     "agent-framework-orchestrations==1.4.2",
     "agent-framework-openai==1.18.2",
     "agent-framework-foundry==1.16.2",
-    "agent-framework-ollama==1.0.0b261112",
+    "agent-framework-gemini==1.0.0b261112",
     "azure-identity>=1.27,<2",
     "python-dotenv>=1.0",
     "rich>=13",

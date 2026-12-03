@@ -10,7 +10,7 @@ séquentiel, concurrent, group chat, handoff et Magentic.
 - ✅ **Démarrage en 30 secondes, sans clé ni coût** grâce au mode `demo`.
 - ✅ **Bilingue** : tout ce que le lab affiche (agents, données, console, page web) existe en français et en anglais.
 - ✅ **Une page web pédagogique** qui montre en direct qui décide quel agent parle.
-- ✅ **3 fournisseurs** : une démo hors ligne (gratuite), Ollama (un vrai modèle sur votre machine, gratuit) et Microsoft Foundry (dans Azure, paiement au token).
+- ✅ **3 fournisseurs** : une démo hors ligne (gratuite), Google Gemini (un vrai modèle, gratuit avec une clé d'API) et Microsoft Foundry (dans Azure, paiement au token).
 - ✅ **Vrais outils** : les agents lisent des données RH locales (fiches, soldes, politiques), rien n'est inventé.
 - ✅ **Testé en CI** chaque semaine, pour détecter tôt une casse liée à une nouvelle version du framework.
 
@@ -62,15 +62,17 @@ Ensuite, sur tous les systèmes :
 python -m orchestration_lab --list --lang fr
 python -m orchestration_lab sequential --lang fr
 python -m orchestration_lab all --lang fr
-python -m orchestration_lab --web      # la même chose dans une page web pédagogique
+python -m orchestration_lab --web
 ```
+
+La dernière commande ouvre la même chose dans une page web pédagogique.
 
 ![Le pattern group chat en mode démo](docs/images/group-chat-fr.svg)
 
 En mode `demo`, les réponses des agents sont **écrites d'avance**, mais tout le reste est
 réel : l'orchestration, les appels d'outils, les transferts entre agents, le registre de
 progression de Magentic. C'est idéal pour comprendre la mécanique, répéter une démo ou
-faire tourner la CI. Pour voir de vrais modèles raisonner, passez à Ollama ou à Microsoft Foundry (voir plus bas).
+faire tourner la CI. Pour voir de vrais modèles raisonner, passez à Gemini ou à Microsoft Foundry (voir plus bas).
 
 ## Tout vérifier de bout en bout
 
@@ -92,11 +94,11 @@ python -m orchestration_lab --check --provider all
 
 ✅ signifie que l'orchestration s'est déroulée comme prévu, ⚠️ qu'elle a marché mais qu'un
 vrai modèle a pris un autre chemin (un outil sauté, par exemple), ❌ que quelque chose est
-cassé. Les fournisseurs non configurés (Ollama arrêté, pas encore de `azd up` pour Foundry) sont
+cassé. Les fournisseurs non configurés (pas de clé Gemini, pas encore de `azd up` pour Foundry) sont
 ignorés avec la raison, et une erreur de connexion ou d'authentification est accompagnée
 d'une piste pour la corriger.
 
-Pour cibler : `--provider ollama`, `--lang fr`, ou un seul pattern
+Pour cibler : `--provider gemini`, `--lang fr`, ou un seul pattern
 (`python -m orchestration_lab handoff --check --provider foundry`).
 
 ## Français ou anglais
@@ -146,68 +148,76 @@ Toutes les options marchent aussi : `--provider foundry`, `--trace`, `--port 808
 Le mode `demo` est gratuit et hors ligne, mais ses réponses sont écrites d'avance. Pour
 voir de vrais modèles raisonner, deux options :
 
-| | Ollama | Microsoft Foundry |
+| | Google Gemini | Microsoft Foundry |
 |---|---|---|
-| Où tourne le modèle | Sur votre machine | Dans Azure |
-| Coût | Gratuit | Paiement au token, quelques centimes pour les 5 patterns |
-| Ce qu'il faut | Une machine avec 8 Go de RAM ou plus | Un abonnement Azure |
-| Qualité | Bonne sur les patterns simples, moins fiable sur Magentic | Les meilleurs résultats, plus le traçage dans le portail |
-| Temps d'installation | ~10 minutes (surtout le téléchargement du modèle) | ~10 minutes |
+| Où tourne le modèle | Dans l'API de Google | Dans votre abonnement Azure |
+| Coût | Gratuit, dans la limite d'un quota quotidien | Paiement au token, quelques centimes pour les 5 patterns |
+| Ce qu'il faut | Un compte Google | Un abonnement Azure |
+| Installation | Rien : une clé d'API dans le `.env` | Azure CLI + azd, puis `azd up` |
+| En plus | | Le traçage dans le portail Foundry |
 
 Les deux font tourner le même code : seul `--provider` change.
 
-### Option A : Ollama (gratuit, sur votre machine)
+### Option A : Google Gemini (gratuit, une clé d'API suffit)
 
-#### Étape 1 : installer Ollama
+#### Étape 1 : obtenir une clé d'API gratuite
 
-| Système | Commande |
-|---|---|
-| Windows | `winget install Ollama.Ollama`, ou l'installeur de [ollama.com/download](https://ollama.com/download) |
-| macOS | `brew install ollama`, ou l'application de [ollama.com/download](https://ollama.com/download) |
-| Linux | `curl -fsSL https://ollama.com/install.sh \| sh` |
+1. Ouvrez [Google AI Studio](https://aistudio.google.com/apikey) et connectez-vous avec un compte Google.
+2. Créez une clé d'API et copiez-la. Aucune carte bancaire n'est demandée.
 
-Sous Windows et macOS, Ollama démarre en arrière-plan (icône dans la barre des tâches ou
-la barre de menus). Sous Linux, lancez `ollama serve` s'il ne tourne pas comme service.
+#### Étape 2 : mettre la clé dans le `.env`
 
-#### Étape 2 : télécharger un modèle qui gère les outils
+Si vous n'avez pas encore de `.env`, créez-le à partir de l'exemple : `copy .env.example .env`
+sous Windows, `cp .env.example .env` sous macOS / Linux. Ouvrez ensuite `.env` avec un éditeur
+de texte et renseignez :
 
-Les agents appellent des outils (fiches, politiques, demandes de congés) : le modèle doit
-gérer l'**appel d'outils**. `qwen2.5:7b` est un bon choix par défaut (environ 4,7 Go) :
-
-```bash
-ollama pull qwen2.5:7b
-ollama list          # le modèle doit apparaître ici
+```
+GOOGLE_API_KEY=votre-clé
 ```
 
-Autres modèles qui gèrent les outils : `llama3.1:8b`, `mistral-nemo`. Pour en changer,
-mettez `OLLAMA_MODEL=llama3.1:8b` dans votre `.env`.
+Laissez `GOOGLE_MODEL` vide pour utiliser le modèle par défaut du lab. Ne publiez jamais votre
+`.env` : il est déjà dans le `.gitignore`.
 
 #### Étape 3 : vérifier que ça marche
 
 ```bash
-python -m orchestration_lab --check --provider ollama
+python -m orchestration_lab --check --provider gemini --lang fr
 ```
 
-Comptez quelques minutes : le modèle tourne sur votre processeur ou votre carte
-graphique. ✅ signifie que l'orchestration a fonctionné. Un ⚠️ est fréquent avec les
-petits modèles locaux (un outil sauté, par exemple) : la note précise lequel.
+Vérifiez une langue à la fois : le quota gratuit est limité, et Magentic fait à lui seul une
+douzaine d'appels ou plus. ✅ signifie que l'orchestration a fonctionné ; un ⚠️ signifie que le
+modèle a pris un autre chemin (un outil sauté, par exemple), et la note précise lequel.
 
 #### Étape 4 : l'utiliser
 
 ```bash
-python -m orchestration_lab sequential --provider ollama --lang fr
-python -m orchestration_lab handoff --provider ollama --interactive
-python -m orchestration_lab --web          # puis cliquez sur le bouton « ollama »
+python -m orchestration_lab sequential --provider gemini --lang fr
+python -m orchestration_lab handoff --provider gemini --interactive
+python -m orchestration_lab --web
 ```
 
-Pour faire d'Ollama le fournisseur par défaut, mettez `MODEL_PROVIDER=ollama` dans votre `.env`.
+Dans la page web, cliquez sur le bouton « gemini ». Pour faire de Gemini le fournisseur par
+défaut, mettez `MODEL_PROVIDER=gemini` dans votre `.env`.
+
+#### Bon à savoir
+
+- **Vos requêtes peuvent être utilisées par Google.** Sur l'offre gratuite, Google utilise les
+  données envoyées pour améliorer ses produits. Le lab n'envoie que des données fictives, mais ne
+  mettez pas de vraies données personnelles dans vos tâches.
+- **Le quota est par projet et par jour.** Les limites quotidiennes se réinitialisent à minuit,
+  heure du Pacifique. Si vous l'atteignez, patientez, ou passez à un modèle plus léger.
+- **Les noms de modèles changent souvent.** Si le modèle par défaut est refusé, copiez un
+  identifiant exact depuis la [page des modèles Gemini](https://ai.google.dev/gemini-api/docs/models)
+  dans `GOOGLE_MODEL`.
 
 | Symptôme | Solution |
 |---|---|
-| `Ollama ne répond pas sur http://localhost:11434` | Lancez l'application Ollama (Windows, macOS) ou `ollama serve` (Linux). |
-| `modèle qwen2.5:7b absent` | `ollama pull qwen2.5:7b` |
-| Erreur « does not support tools » | Choisissez un modèle qui gère l'appel d'outils (voir l'étape 2). |
-| Très lent, ou Magentic ne termine pas | Une limite normale des petits modèles locaux : essayez `--provider foundry` pour Magentic. |
+| `Variable GOOGLE_API_KEY manquante` | Étape 2 : la clé n'est pas dans le `.env`, ou le `.env` n'est pas dans le dossier du dépôt. |
+| `clé Gemini refusée` | La clé a été mal copiée ou supprimée : créez-en une nouvelle dans AI Studio. |
+| `503` ou `modèle Gemini saturé` | Le modèle est très demandé chez Google : réessayez plus tard, ou mettez `GOOGLE_MODEL=gemini-3.1-flash-lite`. |
+| `429` ou `quota … atteint` | Patientez une minute (ou jusqu'au lendemain), vérifiez une langue à la fois, ou mettez `GOOGLE_MODEL=gemini-3.1-flash-lite`. |
+| `404 : modèle introuvable` | Le modèle par défaut a été renommé : mettez dans `GOOGLE_MODEL` un identifiant de la page des modèles. |
+| `403` | La clé n'est pas valide pour ce projet, ou un proxy d'entreprise bloque l'API de Google. |
 
 ### Option B : Microsoft Foundry (dans Azure)
 
@@ -229,9 +239,11 @@ Pour faire d'Ollama le fournisseur par défaut, mettez `MODEL_PROVIDER=ollama` d
 #### Étape 1 : se connecter
 
 ```bash
-az login          # ouvre le navigateur ; choisissez le compte et l'abonnement
+az login
 azd auth login
 ```
+
+`az login` ouvre le navigateur : choisissez le compte et l'abonnement.
 
 #### Étape 2 : déployer Foundry (~5 minutes)
 
@@ -268,10 +280,12 @@ modèle a pris un autre chemin (un outil sauté, par exemple) ; la note précise
 #### Étape 4 : l'utiliser
 
 ```bash
-python -m orchestration_lab all --trace --lang fr       # les 5 patterns, avec traçage
-python -m orchestration_lab handoff --interactive       # un vrai dialogue avec le service congés
-python -m orchestration_lab --web                       # la page web, bouton « foundry »
+python -m orchestration_lab all --trace --lang fr
+python -m orchestration_lab handoff --interactive
+python -m orchestration_lab --web
 ```
+
+Dans l'ordre : les 5 patterns avec traçage, un vrai dialogue avec le service congés, et la page web (bouton « foundry »).
 
 Avec `--interactive`, le pattern handoff devient un vrai dialogue : après chaque réponse,
 vous pouvez relancer l'agent (« et combien de RTT me reste-t-il ? »).
@@ -312,7 +326,7 @@ src/orchestration_lab/
 ├── tools.py                 ← les outils métier (fiches, soldes, politiques, demandes)
 ├── scenario/                ← les données fictives de Néolia (politiques en fr et en en)
 ├── i18n.py                  ← le choix de la langue (fr / en)
-├── config.py                ← le choix du fournisseur (demo, ollama, foundry)
+├── config.py                ← le choix du fournisseur (demo, gemini, foundry)
 ├── demo_client.py           ← le client scripté du mode démo
 ├── display.py               ← l'affichage console (couleurs par agent)
 ├── runner.py                ← l'exécution : flux d'événements, dialogue, traces
@@ -337,6 +351,8 @@ docs/choisir-un-pattern.md   ← quel pattern pour quel besoin
 - **Un critère d'arrêt sur un mot-clé noyé dans le texte.** Une réponse « *not ready* » contient « ready ». Ici, le relecteur doit **commencer** sa réponse par « APPROUVÉ » (voir `is_approved()` et son test).
 - **Un handoff simulé par un `if "status" in texte`.** Ici, les outils `handoff_to_<agent>` sont générés par le framework, et c'est le modèle qui décide de les appeler.
 - **Une démo Magentic qui bascule en silence sur une simulation.** Ici, si quelque chose échoue, l'erreur s'affiche.
+- **Un connecteur qui transmet des réglages refusés.** Le pattern handoff ajoute `allow_multiple_tool_calls` ; le connecteur Gemini le transmet à Google, qui refuse la requête. Le lab le retire (voir `config.py` et son test).
+- **Des règles de conversation propres à chaque fournisseur.** Gemini refuse une requête qui se termine par un tour du modèle, or en séquentiel et en group chat, l'agent suivant reçoit une conversation qui se termine par la réponse du précédent. Le lab ajoute un court message de passage de relais (voir `config.py`).
 - **Des dépendances non épinglées.** Agent Framework évolue vite : les versions sont fixées dans `pyproject.toml`, et la CI hebdomadaire signale les casses.
 
 ## Ressources

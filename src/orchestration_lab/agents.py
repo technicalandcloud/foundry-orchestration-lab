@@ -61,9 +61,10 @@ def writer(p: Provider) -> Agent:
         ),
         tr(
             "Tu es rédacteur RH. À partir des éléments fournis par tes collègues, rédige un texte "
-            "clair, chaleureux et prêt à envoyer.",
+            "clair, chaleureux et prêt à envoyer. Un e-mail de bienvenue s'adresse directement à la "
+            "personne qui arrive.",
             "You are an HR writer. From the facts your colleagues provide, write a clear, warm text "
-            "that is ready to send.",
+            "that is ready to send. A welcome email is addressed directly to the person joining.",
         ),
     )
 
@@ -78,9 +79,11 @@ def compliance_reviewer(p: Provider) -> Agent:
         tr("Vérifie qu'un texte respecte les politiques RH.", "Checks that a text follows the HR policies."),
         tr(
             "Tu es relecteur conformité. Vérifie le texte du rédacteur point par point contre la "
-            "politique d'onboarding, corrige ce qui manque et livre la version finale.",
+            "politique d'onboarding et corrige ce qui manque. Termine TOUJOURS par le texte complet "
+            "de la version finale, prêt à envoyer, même s'il n'y avait rien à corriger.",
             "You are a compliance reviewer. Check the writer's text point by point against the "
-            "onboarding policy, fix what is missing and deliver the final version.",
+            "onboarding policy and fix what is missing. ALWAYS end with the full text of the final "
+            "version, ready to send, even if nothing needed fixing.",
         ),
         tools=[get_policy],
     )

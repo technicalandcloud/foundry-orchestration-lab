@@ -122,3 +122,112 @@ def test_streamed_tool_calls_are_shown_once():
     tools = [e for e in events if e["type"] == "tool"]
     assert len(tools) == 1 and tools[0]["arguments"] == '{"topic":"x"}'
     assert d.tools_called == ["get_policy"]
+
+
+def test_gemini_client_ignores_the_handoff_only_option(monkeypatch):
+    """HandoffBuilder sets allow_multiple_tool_calls: the Gemini request must still build."""
+    from agent_framework import Message
+
+    from orchestration_lab.config import DEFAULT_GEMINI_MODEL, get_provider
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    monkeypatch.delenv("GOOGLE_MODEL", raising=False)
+    client = get_provider("gemini").client("reception")
+    model, _contents, config = client._prepare_request(
+        [Message(role="user", contents=["hi"])],
+        {"allow_multiple_tool_calls": False, "instructions": "Be brief."},
+    )
+    assert model == DEFAULT_GEMINI_MODEL
+    assert "allow_multiple_tool_calls" not in str(config)
+
+
+def test_gemini_without_key_explains_what_to_do(monkeypatch):
+    from orchestration_lab.config import get_provider
+
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr("orchestration_lab.config.load_env", lambda: None)
+    set_language("en")
+    with pytest.raises(SystemExit, match="aistudio.google.com/apikey"):
+        get_provider("gemini").client("writer")
+
+
+def test_gemini_client_retries_quota_errors(monkeypatch):
+    """The free quota is per minute: 429 errors are retried instead of failing the run."""
+    from orchestration_lab.config import get_provider
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    client = get_provider("gemini").client("writer")
+    retry = client._genai_client._api_client._http_options.retry_options
+    assert retry.attempts > 1 and 429 in retry.http_status_codes
+
+
+def test_gemini_request_never_ends_with_a_model_turn(monkeypatch):
+    """Gemini rejects "requests ending with a model turn": the next agent must get a user turn."""
+    from agent_framework import Message
+
+    from orchestration_lab.config import get_provider
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    set_language("fr")
+    client = get_provider("gemini").client("writer")
+    _model, contents, _config = client._prepare_request(
+        [
+            Message(role="user", contents=["Prépare l'e-mail de bienvenue."]),
+            Message(role="assistant", contents=["Faits : Sarah arrive le 7 décembre."], author_name="hr_analyst"),
+        ],
+        {},
+    )
+    assert contents[-1].role == "user"
+    assert "À toi" in contents[-1].parts[0].text
+
+
+def test_gemini_tool_call_never_follows_another_model_turn(monkeypatch):
+    """Gemini: "function call turn comes immediately after a user turn or a function response"."""
+    from agent_framework import Content, Message
+
+    from orchestration_lab.config import get_provider
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    client = get_provider("gemini").client("hr_analyst")
+    _model, contents, _config = client._prepare_request(
+        [
+            Message(role="user", contents=["Plan d'intégration de Sarah."]),
+            Message(role="assistant", contents=["Récupère sa fiche."], author_name="magentic_manager"),
+            Message(
+                role="assistant",
+                contents=[Content.from_function_call(call_id="c1", name="get_employee_record", arguments={})],
+                author_name="hr_analyst",
+            ),
+            Message(role="tool", contents=[Content.from_function_result(call_id="c1", result="Sarah Lefèvre (E1003)")]),
+        ],
+        {},
+    )
+    import itertools
+
+    for previous, current in itertools.pairwise(contents):
+        if current.role == "model" and any(p.function_call for p in current.parts):
+            assert previous.role == "user", "a tool call must follow a user or function response turn"
+    assert contents[-1].role == "user"
+
+
+def test_gemini_request_never_starts_with_a_model_turn(monkeypatch):
+    """In Magentic an agent can receive a history that starts with its own tool call."""
+    from agent_framework import Content, Message
+
+    from orchestration_lab.config import get_provider
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    client = get_provider("gemini").client("hr_analyst")
+    _model, contents, _config = client._prepare_request(
+        [
+            Message(
+                role="assistant",
+                contents=[Content.from_function_call(call_id="c1", name="get_employee_record", arguments={})],
+                author_name="hr_analyst",
+            ),
+            Message(role="tool", contents=[Content.from_function_result(call_id="c1", result="Sarah Lefèvre (E1003)")]),
+        ],
+        {},
+    )
+    assert contents[0].role == "user"
+    assert contents[1].parts[0].function_call is not None

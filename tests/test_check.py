@@ -19,9 +19,9 @@ def test_unconfigured_providers_are_skipped(monkeypatch):
     set_language("en")
     monkeypatch.setattr(check, "load_env", lambda: None)
     monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
-    monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")  # nothing listens there
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     assert "azd up" in check.provider_ready("foundry")
-    assert "Ollama" in check.provider_ready("ollama")
+    assert "GOOGLE_API_KEY" in check.provider_ready("gemini")
     assert check.provider_ready("demo") is None
 
 
@@ -32,6 +32,7 @@ def test_unconfigured_providers_are_skipped(monkeypatch):
         ("Error code: 429 - Too many requests", "429"),
         ("Error code: 404 - unknown_model", "404"),
         ("APIConnectionError: Connection error.", "connect"),
+        ("ClientError: 429 RESOURCE_EXHAUSTED", "429"),
     ],
 )
 def test_errors_are_explained(message, expected):
@@ -88,3 +89,9 @@ def test_magentic_hitting_the_round_limit_fails():
     )
     check.check_run("magentic", d, [], r)
     assert r.status == check.FAIL and "limite" in r.notes[0]
+
+
+def test_gemini_overload_is_explained():
+    set_language("fr")
+    message = "ChatClientException: 503 Service Unavailable. This model is currently experiencing high demand."
+    assert "saturé" in check.explain_error("gemini", message)

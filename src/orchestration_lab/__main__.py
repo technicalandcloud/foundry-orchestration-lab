@@ -4,7 +4,7 @@ Examples:
     python -m orchestration_lab --list
     python -m orchestration_lab sequential                       # demo mode, offline
     python -m orchestration_lab handoff --provider foundry --interactive
-    python -m orchestration_lab magentic --provider ollama
+    python -m orchestration_lab magentic --provider gemini
     python -m orchestration_lab magentic --provider foundry --trace
     python -m orchestration_lab all --lang fr                    # everything, in French
     python -m orchestration_lab --web                            # local web page
@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 
 from .config import PROVIDERS, get_provider, load_env
 from .display import console
-from .i18n import LANGUAGES, set_language, t, tr
+from .i18n import LANGUAGES, get_language, set_language, t, tr
 from .patterns import ALIASES, PATTERNS
 from .runner import enable_tracing, run_pattern
 
@@ -126,8 +127,22 @@ def main(argv: list[str] | None = None) -> None:
         from .check import run_checks
 
         keys = list(PATTERNS) if args.pattern in (None, "all") else [args.pattern]
-        # Without --lang, the check covers both languages.
-        languages = [args.lang] if args.lang else list(LANGUAGES)
+        # Without --lang, the check covers both languages, except on Gemini's free quota:
+        # there, one language (the current one) keeps the number of requests down.
+        if args.lang:
+            languages = [args.lang]
+        elif args.provider == "gemini":
+            languages = [get_language()]
+            console.print(
+                tr(
+                    f"[dim]Gemini : vérification en {get_language()} seulement, pour ménager le quota "
+                    "gratuit (--lang en pour l'autre langue).[/dim]",
+                    f"[dim]Gemini: checking in {get_language()} only, to spare the free quota "
+                    "(--lang fr for the other language).[/dim]",
+                )
+            )
+        else:
+            languages = list(LANGUAGES)
         sys.exit(asyncio.run(run_checks(args.provider, keys, languages)))
 
     if args.provider == "all":
@@ -155,7 +170,22 @@ def main(argv: list[str] | None = None) -> None:
             await run_pattern(PATTERNS[key], p, args.task, interactive=args.interactive)
             console.print()
 
-    asyncio.run(run())
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except Exception as e:  # a clear message instead of a long traceback
+        from .check import explain_error
+
+        console.print(
+            f"\n[bold red]{tr('Échec :', 'Failed:')}[/bold red] {explain_error(p.name, f'{type(e).__name__}: {e}')}"
+        )
+        console.print(
+            tr("[dim]Détails : relancez avec LAB_DEBUG=1.[/dim]", "[dim]Details: run again with LAB_DEBUG=1.[/dim]")
+        )
+        if os.getenv("LAB_DEBUG"):
+            raise
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -8,17 +8,15 @@ whether the right specialist got the handoff, whether tools were called.
 - ⚠️ warning: it worked, but a real model took a different path (e.g. skipped a tool);
 - ❌ fail: an error, no result, or the orchestration did not do its job.
 
-Providers that are not configured (Ollama not running, no ``azd up`` yet…) are skipped,
+Providers that are not configured (no Gemini key, no ``azd up`` yet…) are skipped,
 with the reason. The exit code is 1 if anything failed, so it can run in CI.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import time
-import urllib.request
 from dataclasses import dataclass, field
 
 from rich.table import Table
@@ -66,19 +64,12 @@ def provider_ready(name: str) -> str | None:
     load_env()
     if name == "demo":
         return None
-    if name == "ollama":
-        host = os.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-        model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
-        try:
-            with urllib.request.urlopen(f"{host}/api/tags", timeout=3) as r:
-                models = [m.get("name", "") for m in json.load(r).get("models", [])]
-        except OSError:
+    if name == "gemini":
+        if not os.getenv("GOOGLE_API_KEY"):
             return tr(
-                f"Ollama ne répond pas sur {host} (lancez l'application Ollama)",
-                f"Ollama is not answering on {host} (start the Ollama app)",
+                "GOOGLE_API_KEY absent du .env (clé gratuite sur aistudio.google.com/apikey)",
+                "GOOGLE_API_KEY missing from .env (free key at aistudio.google.com/apikey)",
             )
-        if model not in models and f"{model}:latest" not in models:
-            return tr(f"modèle {model} absent : ollama pull {model}", f"model {model} not pulled: ollama pull {model}")
         return None
     if name == "foundry":
         if not os.getenv("FOUNDRY_PROJECT_ENDPOINT"):
@@ -95,7 +86,34 @@ def provider_ready(name: str) -> str | None:
 def explain_error(provider: str, message: str) -> str:
     """Turns a raw client error into a short diagnosis with what to do."""
     m = message.lower()
-    hints = [
+    gemini_hints = [
+        (
+            ("api key not valid", "api_key_invalid", "invalid api key"),
+            tr(
+                "clé Gemini refusée : vérifiez GOOGLE_API_KEY dans le .env (aistudio.google.com/apikey)",
+                "Gemini key rejected: check GOOGLE_API_KEY in .env (aistudio.google.com/apikey)",
+            ),
+        ),
+        (
+            ("503", "unavailable", "high demand", "overloaded"),
+            tr(
+                "503 : modèle Gemini saturé chez Google. Réessayez plus tard, ou changez "
+                "GOOGLE_MODEL (par exemple gemini-3.1-flash-lite)",
+                "503: Gemini model overloaded at Google. Try again later, or change "
+                "GOOGLE_MODEL (e.g. gemini-3.1-flash-lite)",
+            ),
+        ),
+        (
+            ("429", "resource_exhausted", "quota"),
+            tr(
+                "quota gratuit Gemini atteint : patientez une minute (ou jusqu'au lendemain), "
+                "testez une langue à la fois (--lang fr), ou essayez GOOGLE_MODEL=gemini-3.1-flash-lite",
+                "Gemini free quota reached: wait a minute (or until tomorrow), test one language "
+                "at a time (--lang en), or try GOOGLE_MODEL=gemini-3.1-flash-lite",
+            ),
+        ),
+    ]
+    hints = (gemini_hints if provider == "gemini" else []) + [
         (
             ("401", "unauthorized", "invalid token", "bad credentials"),
             tr(
@@ -104,8 +122,13 @@ def explain_error(provider: str, message: str) -> str:
             ),
         ),
         (
-            ("403", "forbidden", "permissiondenied"),
+            ("403", "forbidden", "permissiondenied", "permission_denied"),
             tr(
+                "403 : accès refusé. Vérifiez votre clé GOOGLE_API_KEY, ou un proxy qui bloque Google",
+                "403: access denied. Check your GOOGLE_API_KEY, or a proxy blocking Google",
+            )
+            if provider == "gemini"
+            else tr(
                 "403 : accès refusé. Vérifiez vos droits (rôle Azure AI User sur Foundry)",
                 "403: access denied. Check your permissions (Azure AI User role on Foundry)",
             ),
@@ -120,8 +143,8 @@ def explain_error(provider: str, message: str) -> str:
         (
             ("404", "unknown_model", "model not found", "deploymentnotfound", "not found"),
             tr(
-                "404 : modèle introuvable. Vérifiez OLLAMA_MODEL / FOUNDRY_MODEL dans le .env",
-                "404: model not found. Check OLLAMA_MODEL / FOUNDRY_MODEL in .env",
+                "404 : modèle introuvable. Vérifiez GOOGLE_MODEL / FOUNDRY_MODEL dans le .env",
+                "404: model not found. Check GOOGLE_MODEL / FOUNDRY_MODEL in .env",
             ),
         ),
         (
@@ -154,8 +177,12 @@ def explain_error(provider: str, message: str) -> str:
     for keys, hint in hints:
         if any(k in m for k in keys):
             return hint
+    # Google and OpenAI errors embed a JSON body: its "message" is the useful part.
+    found = re.findall(r'\\*"message\\*":\s*\\*"(.+?)\\*"', message)
+    if found:
+        return found[-1].replace("\\n", " ")[:300]
     last = message.strip().splitlines()[-1] if message.strip() else message
-    return last[:140]
+    return last[:300]
 
 
 # ---------------------------------------------------------------- checks
