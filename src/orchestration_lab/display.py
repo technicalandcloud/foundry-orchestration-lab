@@ -76,6 +76,16 @@ class Display:
                 return "".join(chunks).strip()
         return None
 
+    def _without_repeat(self, agent: str, text: str | None, contents: Any) -> list[Any]:
+        """The contents, minus the text if this agent's current turn already holds exactly it."""
+        contents = list(contents or [])
+        if not text or not text.strip() or self.current_agent != agent or not self.turns:
+            return contents
+        name, chunks = self.turns[-1]
+        if name == agent and "".join(chunks).strip() == text.strip():
+            return [c for c in contents if c.type != "text"]
+        return contents
+
     def _end_line(self) -> None:
         if self._line_open and self.verbose:
             console.print()
@@ -150,11 +160,15 @@ class Display:
         agent = ev.executor_id or "?"
 
         if ev.type in ("intermediate", "output"):
+            # Magentic with a streaming model (Foundry) sends each answer twice: in pieces,
+            # then once more in full (same message). Like tool calls, show the text once.
             if isinstance(data, AgentResponseUpdate):
-                self._contents(data.author_name or agent, list(data.contents or []))
+                author = data.author_name or agent
+                self._contents(author, self._without_repeat(author, data.text, data.contents))
             elif isinstance(data, AgentResponse):
                 for m in data.messages:
-                    self._contents(m.author_name or agent, list(m.contents or []))
+                    author = m.author_name or agent
+                    self._contents(author, self._without_repeat(author, m.text, m.contents))
             elif ev.type == "output":
                 self._final_output(data)
 
